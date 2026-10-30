@@ -115,11 +115,11 @@ mod grammars;
 mod logging;
 
 #[derive(Parser)]
-#[clap(name = "Lapce")]
+#[clap(name = "Pentacode")]
 #[clap(version=meta::VERSION)]
 #[derive(Debug)]
 struct Cli {
-    /// Launch new window even if Lapce is already running
+    /// Launch new window even if Pentacode is already running
     #[clap(short, long, action)]
     new: bool,
     /// Don't return instantly when opened in a terminal
@@ -206,7 +206,7 @@ impl AppData {
     fn default_window_config(&self) -> WindowConfig {
         WindowConfig::default()
             .apply_default_theme(false)
-            .title("Lapce")
+            .title("Pentacode")
     }
 
     pub fn new_window(&self, folder: Option<PathBuf>) {
@@ -680,6 +680,8 @@ impl AppData {
 }
 
 /// The top bar of an Editor tab. Includes the tab forward/back buttons, the tab scroll bar and the new split and tab close all button.
+use crate::surface::{SurfaceId, SurfaceKind};
+
 fn editor_tab_header(
     window_tab_data: Rc<WindowTabData>,
     active_editor_tab: ReadSignal<Option<EditorTabId>>,
@@ -699,6 +701,7 @@ fn editor_tab_header(
 
     let editor_tab_active =
         create_memo(move |_| editor_tab.with(|editor_tab| editor_tab.active));
+
     let items = move || {
         let editor_tab = editor_tab.get();
         for (i, (index, _, _)) in editor_tab.children.iter().enumerate() {
@@ -706,10 +709,37 @@ fn editor_tab_header(
                 index.set(i);
             }
         }
-        editor_tab.children
+        // The bar's payload is the surface id; the child is resolved by identity in
+        // `view_fn`. Nothing kind-specific travels through the tab bar.
+        let strip = editor_tab.surface_strip();
+        debug_assert_eq!(
+            strip.len(),
+            editor_tab.children.len(),
+            "surface strip diverged from legacy children"
+        );
+        debug_assert_eq!(
+            strip.active_index(),
+            editor_tab
+                .active
+                .min(editor_tab.children.len().saturating_sub(1)),
+            "surface strip focus diverged from legacy active index"
+        );
+        editor_tab
+            .children
+            .iter()
+            .zip(strip.tabs())
+            .map(|((index, layout_rect, child), surface)| {
+                debug_assert_eq!(
+                    SurfaceKind::from(child),
+                    surface.kind(),
+                    "surface strip order diverged from legacy children"
+                );
+                (surface.id(), *index, *layout_rect)
+            })
+            .collect::<Vec<_>>()
     };
-    let key = |(_, _, child): &(RwSignal<usize>, RwSignal<Rect>, EditorTabChild)| {
-        child.id()
+    let key = |(surface_id, _, _): &(SurfaceId, RwSignal<usize>, RwSignal<Rect>)| {
+        *surface_id
     };
     let is_focused = move || {
         if let Focus::Workbench = focus.get() {
@@ -720,11 +750,14 @@ fn editor_tab_header(
         }
     };
 
-    let view_fn = move |(i, layout_rect, child): (
+    let view_fn = move |(surface_id, i, layout_rect): (
+        SurfaceId,
         RwSignal<usize>,
         RwSignal<Rect>,
-        EditorTabChild,
     )| {
+        let child = editor_tab
+            .with_untracked(|editor_tab| editor_tab.child_for_surface(surface_id))
+            .expect("tab bar rendered a surface id with no child");
         let local_child = child.clone();
         let child_for_close = child.clone();
         let child_for_mouse_close = child.clone();
@@ -3751,8 +3784,8 @@ fn window(window_data: WindowData) -> impl View {
             .or_else(|| window_tabs.last())
             .and_then(|(_, window_tab)| window_tab.workspace.display());
         match workspace {
-            Some(workspace) => format!("{workspace} - Lapce"),
-            None => "Lapce".to_string(),
+            Some(workspace) => format!("{workspace} - Pentacode"),
+            None => "Pentacode".to_string(),
         }
     })
     .on_event_stop(EventListener::ImeEnabled, move |_| {
@@ -3780,7 +3813,7 @@ fn window(window_data: WindowData) -> impl View {
             let lapce_command = window_tab.common.lapce_command;
             window_menu(lapce_command, workbench_command)
         } else {
-            Menu::new("Lapce")
+            Menu::new("Pentacode")
         }
     })
     .style(|s| s.size_full())
@@ -3795,7 +3828,7 @@ pub fn launch() {
     }
 
     let (reload_handle, _guard) = logging::logging();
-    trace!(TraceLevel::INFO, "Starting up Lapce..");
+    trace!(TraceLevel::INFO, "Starting up Pentacode..");
 
     #[cfg(feature = "vendored-fonts")]
     {
@@ -3809,17 +3842,45 @@ pub fn launch() {
             env!("CARGO_MANIFEST_DIR"),
             "/../extra/fonts/DejaVu/DejaVuSansMono.ttf"
         ));
+        const FONT_INTER_REGULAR: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extra/fonts/Inter/Inter-Regular.ttf"
+        ));
+        const FONT_INTER_MEDIUM: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extra/fonts/Inter/Inter-Medium.ttf"
+        ));
+        const FONT_INTER_SEMIBOLD: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extra/fonts/Inter/Inter-SemiBold.ttf"
+        ));
+        const FONT_JETBRAINS_MONO_REGULAR: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extra/fonts/JetBrainsMono/JetBrainsMono-Regular.ttf"
+        ));
+        const FONT_JETBRAINS_MONO_BOLD: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../extra/fonts/JetBrainsMono/JetBrainsMono-Bold.ttf"
+        ));
 
-        FONT_SYSTEM
-            .lock()
-            .db_mut()
-            .load_font_source(Source::Binary(Arc::new(FONT_DEJAVU_SANS_REGULAR)));
-        FONT_SYSTEM
-            .lock()
-            .db_mut()
-            .load_font_source(Source::Binary(Arc::new(
-                FONT_DEJAVU_SANS_MONO_REGULAR,
-            )));
+        // DejaVu stays registered as the last-resort glyph fallback; Inter is
+        // the UI face and JetBrains Mono the code/terminal face.
+        const BUNDLED_FONTS: [&[u8]; 7] = [
+            FONT_DEJAVU_SANS_REGULAR,
+            FONT_DEJAVU_SANS_MONO_REGULAR,
+            FONT_INTER_REGULAR,
+            FONT_INTER_MEDIUM,
+            FONT_INTER_SEMIBOLD,
+            FONT_JETBRAINS_MONO_REGULAR,
+            FONT_JETBRAINS_MONO_BOLD,
+        ];
+
+        for font in BUNDLED_FONTS {
+            FONT_SYSTEM
+                .lock()
+                .db_mut()
+                .load_font_source(Source::Binary(Arc::new(font)));
+        }
     }
 
     let stdin = std::io::stdin();
@@ -4044,7 +4105,7 @@ pub fn launch() {
             }
         });
         std::thread::Builder::new()
-            .name("LapceUpdater".to_owned())
+            .name("PentacodeUpdater".to_owned())
             .spawn(move || {
                 loop {
                     if let Ok(release) = crate::update::get_latest_release() {
@@ -4245,10 +4306,10 @@ pub fn window_menu(
     lapce_command: Listener<LapceCommand>,
     workbench_command: Listener<LapceWorkbenchCommand>,
 ) -> Menu {
-    Menu::new("Lapce")
+    Menu::new("Pentacode")
         .entry({
-            let mut menu = Menu::new("Lapce")
-                .entry(MenuItem::new("About Lapce").action(move || {
+            let mut menu = Menu::new("Pentacode")
+                .entry(MenuItem::new("About Pentacode").action(move || {
                     workbench_command.send(LapceWorkbenchCommand::ShowAbout)
                 }))
                 .separator()
@@ -4267,13 +4328,13 @@ pub fn window_menu(
                         )),
                 )
                 .separator()
-                .entry(MenuItem::new("Quit Lapce").action(move || {
+                .entry(MenuItem::new("Quit Pentacode").action(move || {
                     workbench_command.send(LapceWorkbenchCommand::Quit);
                 }));
             if cfg!(target_os = "macos") {
                 menu = menu
                     .separator()
-                    .entry(MenuItem::new("Hide Lapce"))
+                    .entry(MenuItem::new("Hide Pentacode"))
                     .entry(MenuItem::new("Hide Others"))
                     .entry(MenuItem::new("Show All"))
             }

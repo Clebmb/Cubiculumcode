@@ -27,9 +27,27 @@ use crate::{
     workspace::LapceWorkspace,
 };
 
+use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind, TabStrip};
+
 pub struct TerminalTabInfo {
     pub active: usize,
     pub tabs: im::Vector<(RwSignal<usize>, TerminalTabData)>,
+}
+
+impl TerminalTabInfo {
+    /// Project the terminal tabs into a surface strip, mirroring the editor side.
+    ///
+    /// The tabs stay authoritative; identity, order and focus come from the strip.
+    pub fn surface_strip(&self) -> TabStrip {
+        let surfaces = self.tabs.iter().map(|(_, tab)| {
+            let id = SurfaceId::from_parts(
+                SurfaceKind::Terminal,
+                tab.terminal_tab_id.to_raw(),
+            );
+            Surface::new(id, SurfaceKind::Terminal, String::new())
+        });
+        TabStrip::from_ordered(Dock::Bottom, surfaces, self.active)
+    }
 }
 
 #[derive(Clone)]
@@ -167,8 +185,9 @@ impl TerminalPanelData {
         }
     }
 
-    pub fn new_tab(&self, profile: Option<TerminalProfile>) {
-        self.new_tab_run_debug(None, profile);
+    /// Create a terminal tab and hand it back so callers can record its surface.
+    pub fn new_tab(&self, profile: Option<TerminalProfile>) -> TerminalTabData {
+        self.new_tab_run_debug(None, profile)
     }
 
     /// Create a new terminal tab with the given run debug process.  
@@ -202,22 +221,26 @@ impl TerminalPanelData {
     }
 
     pub fn next_tab(&self) {
-        self.tab_info.update(|info| {
-            if info.active >= info.tabs.len().saturating_sub(1) {
-                info.active = 0;
-            } else {
-                info.active += 1;
-            }
-        });
-        self.update_debug_active_term();
+        self.cycle_tab(true);
     }
 
     pub fn previous_tab(&self) {
+        self.cycle_tab(false);
+    }
+
+    /// Cycle focus through the projected strip, so tab order has one definition.
+    fn cycle_tab(&self, forward: bool) {
         self.tab_info.update(|info| {
-            if info.active == 0 {
-                info.active = info.tabs.len().saturating_sub(1);
-            } else {
-                info.active -= 1;
+            let Some(next) = info.surface_strip().neighbour(forward) else {
+                return;
+            };
+            if let Some(index) = info.tabs.iter().position(|(_, tab)| {
+                SurfaceId::from_parts(
+                    SurfaceKind::Terminal,
+                    tab.terminal_tab_id.to_raw(),
+                ) == next
+            }) {
+                info.active = index;
             }
         });
         self.update_debug_active_term();

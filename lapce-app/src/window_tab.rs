@@ -168,6 +168,9 @@ impl std::fmt::Debug for CommonData {
     }
 }
 
+use crate::project::{ProjectManager, WorkspaceSet};
+use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind};
+
 #[derive(Clone)]
 pub struct WindowTabData {
     pub scope: Scope,
@@ -196,6 +199,8 @@ pub struct WindowTabData {
     pub progresses: RwSignal<IndexMap<ProgressToken, WorkProgress>>,
     pub messages: RwSignal<Vec<(String, ShowMessageParams)>>,
     pub common: Rc<CommonData>,
+    pub projects: ProjectManager,
+    pub workspaces: RwSignal<WorkspaceSet>,
 }
 
 impl std::fmt::Debug for WindowTabData {
@@ -550,6 +555,18 @@ impl WindowTabData {
         let about_data = AboutData::new(cx, common.focus);
         let alert_data = AlertBoxData::new(cx, common.clone());
 
+        // Register the window's workspace in the project model. With no path (a
+        // remote or empty workspace) there is nothing to key a proxy on yet.
+        let mut projects = ProjectManager::new();
+        let mut workspaces = WorkspaceSet::new();
+        if let Some(path) = workspace.path.as_ref() {
+            let project = projects.add(path.clone());
+            let name = workspace
+                .display()
+                .unwrap_or_else(|| "workspace".to_string());
+            workspaces.open(project, name);
+        }
+
         let window_tab_data = Self {
             scope: cx,
             window_tab_id: WindowTabId::next(),
@@ -580,8 +597,57 @@ impl WindowTabData {
             update_in_progress: cx.create_rw_signal(false),
             progresses: cx.create_rw_signal(IndexMap::new()),
             messages: cx.create_rw_signal(Vec::new()),
+            projects,
+            workspaces: cx.create_rw_signal(workspaces),
             common,
         };
+
+        {
+            // Keep the active workspace's bottom strip in step with the terminal panel.
+            // Every close path mutates `tab_info` — the tab button, the command, and a
+            // process exiting — so watching it covers all of them, not just the ones
+            // that happen to have `WindowTabData` in scope.
+            let data = window_tab_data.clone();
+            cx.create_effect(move |_| {
+                let ids = data.terminal.tab_info.with(|info| {
+                    info.tabs
+                        .iter()
+                        .map(|(_, tab)| {
+                            SurfaceId::from_parts(
+                                SurfaceKind::Terminal,
+                                tab.terminal_tab_id.to_raw(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                });
+                data.workspaces.update(|workspaces| {
+                    let Some(workspace) = workspaces.active_mut() else {
+                        return;
+                    };
+                    let strip = workspace.docks_mut().strip_mut(Dock::Bottom);
+
+                    let stale = strip
+                        .tabs()
+                        .iter()
+                        .map(|surface| surface.id())
+                        .filter(|id| !ids.contains(id))
+                        .collect::<Vec<_>>();
+                    for id in stale {
+                        strip.close(id);
+                    }
+
+                    for id in ids {
+                        if !strip.contains(id) {
+                            strip.push(Surface::new(
+                                id,
+                                SurfaceKind::Terminal,
+                                String::new(),
+                            ));
+                        }
+                    }
+                });
+            });
+        }
 
         {
             let focus = window_tab_data.common.focus;
@@ -1072,13 +1138,14 @@ impl WindowTabData {
 
             // ==== Terminal ====
             NewTerminalTab => {
-                self.terminal.new_tab(
+                let tab = self.terminal.new_tab(
                     self.common
                         .config
                         .get_untracked()
                         .terminal
                         .get_default_profile(),
                 );
+                self.record_terminal_surface(tab.terminal_tab_id);
                 if !self.panel.is_panel_visible(&PanelKind::Terminal) {
                     self.panel.show_panel(&PanelKind::Terminal);
                 }
@@ -1910,7 +1977,8 @@ impl WindowTabData {
                     .save_jump_location(path, offset, scroll_offset);
             }
             InternalCommand::NewTerminal { profile } => {
-                self.terminal.new_tab(profile);
+                let tab = self.terminal.new_tab(profile);
+                self.record_terminal_surface(tab.terminal_tab_id);
             }
             InternalCommand::SplitTerminal { term_id } => {
                 self.terminal.split(term_id);
@@ -2739,6 +2807,25 @@ impl WindowTabData {
             && self.panel.is_panel_visible(&kind)
     }
 
+    /// Record a terminal in the active workspace's bottom dock.
+    ///
+    /// The PTY payload still lives in `TerminalPanelData`; this keeps the workspace
+    /// model's strip in step with it so the dock can own the tab once the panel
+    /// retires.
+    fn record_terminal_surface(&self, terminal_tab_id: crate::id::TerminalTabId) {
+        let id =
+            SurfaceId::from_parts(SurfaceKind::Terminal, terminal_tab_id.to_raw());
+        let surface = Surface::new(id, SurfaceKind::Terminal, String::new());
+        self.workspaces.update(|workspaces| {
+            if let Some(workspace) = workspaces.active_mut() {
+                let strip = workspace.docks_mut().strip_mut(Dock::Bottom);
+                if !strip.contains(id) {
+                    strip.push(surface);
+                }
+            }
+        });
+    }
+
     fn hide_panel(&self, kind: PanelKind) {
         self.panel.hide_panel(&kind);
         self.common.focus.set(Focus::Workbench);
@@ -2751,13 +2838,14 @@ impl WindowTabData {
                 .tab_info
                 .with_untracked(|info| info.tabs.is_empty())
         {
-            self.terminal.new_tab(
+            let tab = self.terminal.new_tab(
                 self.common
                     .config
                     .get_untracked()
                     .terminal
                     .get_default_profile(),
             );
+            self.record_terminal_surface(tab.terminal_tab_id);
         }
         self.panel.show_panel(&kind);
         if kind == PanelKind::Search
@@ -2833,6 +2921,7 @@ impl WindowTabData {
                 }),
                 None,
             );
+            self.record_terminal_surface(new_terminal_tab.terminal_tab_id);
             new_terminal_tab.active_terminal(false).unwrap().term_id
         };
         self.common.focus.set(Focus::Panel(PanelKind::Terminal));

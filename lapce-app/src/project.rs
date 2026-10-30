@@ -1,0 +1,415 @@
+//! Projects: the unit a `lapce-proxy` is started for.
+//!
+//! Pentacode's hierarchy is Project → Workspace → Dock → Tab → Surface. A project is
+//! a root directory, and the plan is one proxy per project, so switching projects
+//! must never tear down another project's terminals (roadmap invariant 2).
+//!
+//! This module is deliberately free of `floem` and of proxy handles: it is the
+//! bookkeeping that decides which project a path belongs to and which one is active.
+//! Starting a proxy hangs off `ProjectId` elsewhere, which keeps the rule
+//! "switching is cheap and non-destructive" testable without a UI or a PTY.
+
+use crate::surface::DockSet;
+
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+/// Stable identity for a project.
+///
+/// Ids are never reused, so a proxy table keyed by `ProjectId` cannot confuse a
+/// removed project with one opened later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ProjectId(u64);
+
+impl ProjectId {
+    fn next() -> Self {
+        static NEXT_PROJECT_ID: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT_PROJECT_ID.fetch_add(1, Ordering::Relaxed))
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// One open project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Project {
+    id: ProjectId,
+    root: PathBuf,
+    name: String,
+}
+
+impl Project {
+    pub fn id(&self) -> ProjectId {
+        self.id
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// All open projects and which one is active.
+///
+/// Switching the active project changes a pointer and nothing else: every project
+/// keeps its state, which is what makes multi-project switching cheap and is the
+/// precondition for never killing a terminal on switch.
+#[derive(Clone, Debug, Default)]
+pub struct ProjectManager {
+    projects: Vec<Project>,
+    active: Option<ProjectId>,
+}
+
+impl ProjectManager {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn projects(&self) -> &[Project] {
+        &self.projects
+    }
+
+    pub fn get(&self, id: ProjectId) -> Option<&Project> {
+        self.projects.iter().find(|project| project.id == id)
+    }
+
+    pub fn active_id(&self) -> Option<ProjectId> {
+        self.active
+    }
+
+    pub fn active(&self) -> Option<&Project> {
+        self.active.and_then(|id| self.get(id))
+    }
+
+    /// Add a root, or return the existing project for it.
+    ///
+    /// Callers pass a canonical path; deduplication is by exact root so two routes to
+    /// the same directory cannot start two proxies.
+    pub fn add(&mut self, root: impl Into<PathBuf>) -> ProjectId {
+        let root = root.into();
+        if let Some(existing) =
+            self.projects.iter().find(|project| project.root == root)
+        {
+            return existing.id;
+        }
+
+        let name = root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| root.to_string_lossy().into_owned());
+        let id = ProjectId::next();
+        self.projects.push(Project { id, root, name });
+        if self.active.is_none() {
+            self.active = Some(id);
+        }
+        id
+    }
+
+    pub fn remove(&mut self, id: ProjectId) -> Option<Project> {
+        let index = self.projects.iter().position(|project| project.id == id)?;
+        let removed = self.projects.remove(index);
+        if self.active == Some(id) {
+            self.active = None;
+        }
+        Some(removed)
+    }
+
+    /// Make a project active. Fails for unknown ids rather than silently clearing.
+    pub fn set_active(&mut self, id: ProjectId) -> bool {
+        if self.get(id).is_some() {
+            self.active = Some(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The project a path belongs to, choosing the most specific root.
+    ///
+    /// Nested roots are legal — a checkout inside a monorepo — and the longest
+    /// matching root owns the file, which is what the user sees in the file tree.
+    pub fn project_for_path(&self, path: &Path) -> Option<&Project> {
+        self.projects
+            .iter()
+            .filter(|project| path.starts_with(&project.root))
+            .max_by_key(|project| project.root.as_os_str().len())
+    }
+}
+
+/// Stable identity for a workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct WorkspaceId(u64);
+
+impl WorkspaceId {
+    fn next() -> Self {
+        static NEXT_WORKSPACE_ID: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT_WORKSPACE_ID.fetch_add(1, Ordering::Relaxed))
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// A workspace belongs to exactly one project and owns its dock layout.
+#[derive(Clone, Debug)]
+pub struct Workspace {
+    id: WorkspaceId,
+    project: ProjectId,
+    name: String,
+    docks: DockSet,
+}
+
+impl Workspace {
+    pub fn id(&self) -> WorkspaceId {
+        self.id
+    }
+
+    pub fn project(&self) -> ProjectId {
+        self.project
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn docks(&self) -> &DockSet {
+        &self.docks
+    }
+
+    pub fn docks_mut(&mut self) -> &mut DockSet {
+        &mut self.docks
+    }
+}
+
+/// Every open workspace and which one is active.
+///
+/// Workspaces outlive switching: activating another workspace moves a pointer, so the
+/// terminals in the previous one keep running (roadmap invariant 2).
+#[derive(Clone, Debug, Default)]
+pub struct WorkspaceSet {
+    workspaces: Vec<Workspace>,
+    active: Option<WorkspaceId>,
+}
+
+impl WorkspaceSet {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn workspaces(&self) -> &[Workspace] {
+        &self.workspaces
+    }
+
+    pub fn get(&self, id: WorkspaceId) -> Option<&Workspace> {
+        self.workspaces.iter().find(|workspace| workspace.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: WorkspaceId) -> Option<&mut Workspace> {
+        self.workspaces
+            .iter_mut()
+            .find(|workspace| workspace.id == id)
+    }
+
+    pub fn active_id(&self) -> Option<WorkspaceId> {
+        self.active
+    }
+
+    pub fn active(&self) -> Option<&Workspace> {
+        self.active.and_then(|id| self.get(id))
+    }
+
+    pub fn active_mut(&mut self) -> Option<&mut Workspace> {
+        match self.active {
+            Some(id) => self.get_mut(id),
+            None => None,
+        }
+    }
+
+    /// Open a workspace for a project. The first one becomes active.
+    pub fn open(
+        &mut self,
+        project: ProjectId,
+        name: impl Into<String>,
+    ) -> WorkspaceId {
+        let id = WorkspaceId::next();
+        self.workspaces.push(Workspace {
+            id,
+            project,
+            name: name.into(),
+            docks: DockSet::new(),
+        });
+        if self.active.is_none() {
+            self.active = Some(id);
+        }
+        id
+    }
+
+    pub fn close(&mut self, id: WorkspaceId) -> Option<Workspace> {
+        let index = self
+            .workspaces
+            .iter()
+            .position(|workspace| workspace.id == id)?;
+        let removed = self.workspaces.remove(index);
+        if self.active == Some(id) {
+            self.active = None;
+        }
+        Some(removed)
+    }
+
+    pub fn set_active(&mut self, id: WorkspaceId) -> bool {
+        if self.get(id).is_some() {
+            self.active = Some(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn for_project(
+        &self,
+        project: ProjectId,
+    ) -> impl Iterator<Item = &Workspace> {
+        self.workspaces
+            .iter()
+            .filter(move |workspace| workspace.project == project)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adding_the_same_root_twice_reuses_the_project() {
+        let mut manager = ProjectManager::new();
+        let first = manager.add("/work/app");
+        let second = manager.add("/work/app");
+
+        assert_eq!(first, second);
+        assert_eq!(manager.projects().len(), 1);
+        assert_eq!(manager.active_id(), Some(first));
+    }
+
+    #[test]
+    fn nested_projects_resolve_to_the_longest_root() {
+        let mut manager = ProjectManager::new();
+        let outer = manager.add("/work/mono");
+        let inner = manager.add("/work/mono/packages/api");
+
+        let owner = manager
+            .project_for_path(Path::new("/work/mono/packages/api/src/lib.rs"))
+            .unwrap();
+        assert_eq!(owner.id(), inner);
+
+        let other = manager
+            .project_for_path(Path::new("/work/mono/tools/build.rs"))
+            .unwrap();
+        assert_eq!(other.id(), outer);
+
+        assert!(
+            manager
+                .project_for_path(Path::new("/elsewhere/file.rs"))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn switching_active_keeps_every_project() {
+        let mut manager = ProjectManager::new();
+        let first = manager.add("/work/a");
+        let second = manager.add("/work/b");
+
+        assert!(manager.set_active(second));
+        assert_eq!(manager.projects().len(), 2);
+        assert_eq!(manager.active_id(), Some(second));
+        assert!(manager.get(first).is_some());
+    }
+
+    #[test]
+    fn removing_the_active_project_clears_active_but_keeps_the_rest() {
+        let mut manager = ProjectManager::new();
+        let first = manager.add("/work/a");
+        let second = manager.add("/work/b");
+        manager.set_active(first);
+
+        let removed = manager.remove(first).unwrap();
+        assert_eq!(removed.id(), first);
+        assert_eq!(manager.active_id(), None);
+        assert!(manager.get(second).is_some());
+        assert!(!manager.set_active(first));
+    }
+
+    use crate::surface::{Dock, Surface, SurfaceKind};
+
+    fn projects_with(names: &[&str]) -> (ProjectManager, Vec<ProjectId>) {
+        let mut manager = ProjectManager::new();
+        let ids = names.iter().map(|name| manager.add(*name)).collect();
+        (manager, ids)
+    }
+
+    #[test]
+    fn opening_a_workspace_attaches_it_to_its_project_and_focuses_the_first() {
+        let (_projects, ids) = projects_with(&["/work/app"]);
+        let mut workspaces = WorkspaceSet::new();
+
+        let first = workspaces.open(ids[0], "app");
+        assert_eq!(workspaces.active_id(), Some(first));
+        assert_eq!(workspaces.get(first).unwrap().project(), ids[0]);
+        assert_eq!(workspaces.for_project(ids[0]).count(), 1);
+
+        let second = workspaces.open(ids[0], "app (2)");
+        assert_eq!(workspaces.active_id(), Some(first));
+        assert_eq!(workspaces.for_project(ids[0]).count(), 2);
+        assert!(workspaces.set_active(second));
+    }
+
+    #[test]
+    fn switching_workspaces_keeps_the_other_workspaces_tabs() {
+        let (_projects, ids) = projects_with(&["/work/a", "/work/b"]);
+        let mut workspaces = WorkspaceSet::new();
+        let wa = workspaces.open(ids[0], "a");
+        let wb = workspaces.open(ids[1], "b");
+
+        let surface = Surface::open(SurfaceKind::Terminal, "zsh");
+        let surface_id = surface.id();
+        workspaces
+            .get_mut(wa)
+            .unwrap()
+            .docks_mut()
+            .strip_mut(Dock::Bottom)
+            .push(surface);
+
+        assert!(workspaces.set_active(wb));
+        assert_eq!(workspaces.active_id(), Some(wb));
+        assert!(
+            workspaces
+                .get(wa)
+                .unwrap()
+                .docks()
+                .strip(Dock::Bottom)
+                .contains(surface_id)
+        );
+    }
+
+    #[test]
+    fn closing_a_workspace_leaves_other_projects_alone() {
+        let (_projects, ids) = projects_with(&["/work/a", "/work/b"]);
+        let mut workspaces = WorkspaceSet::new();
+        let wa = workspaces.open(ids[0], "a");
+        let wb = workspaces.open(ids[1], "b");
+        workspaces.set_active(wb);
+
+        assert!(workspaces.close(wa).is_some());
+        assert_eq!(workspaces.for_project(ids[1]).count(), 1);
+        assert_eq!(workspaces.active_id(), Some(wb));
+        assert!(!workspaces.set_active(wa));
+    }
+}

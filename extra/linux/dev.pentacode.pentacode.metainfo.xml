@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-    <id>dev.lapce.lapce</id>
-    <name>Lapce</name>
+    <id>dev.pentacode.pentacode</id>
+    <name>Pentacode</name>
     <developer_name>Dongdong Zhou, et al.</developer_name>
     <summary>Lightning-fast and powerful code editor written in Rust</summary>
     <metadata_license>MIT</metadata_license>
@@ -15,7 +15,7 @@
     </categories>
     <description>
         <p>
-            Lapce is an open source code editor written in Rust. By utilising native GUI and GPU rendering, and with the performance Rust provides, Lapce is one of the fastest code editors out there.
+            Pentacode is an open source code editor written in Rust. By utilising native GUI and GPU rendering, and with the performance Rust provides, Pentacode is one of the fastest code editors out there.
         </p>
         <p>Features:</p>
         <ul>
@@ -23,14 +23,14 @@
             <li>Built-in LSP (Language Server Protocol) support to give you code intelligence like code completion, diagnostics and code actions etc.</li>
             <li>Built-in remote development support (inspired by VSCode Remote Development) for a seamless "local" experience, benefiting from the full power of the remote system.</li>
             <li>Plugins can be written in programming languages that can compile to the WASI format (C, Rust, AssemblyScript)</li>
-            <li>Built-in terminal, so you can execute commands in your workspace, without leaving Lapce.</li>
+            <li>Built-in terminal, so you can execute commands in your workspace, without leaving Pentacode.</li>
         </ul>
     </description>
     <content_rating type="oars-1.1" />
-    <launchable type="desktop-id">dev.lapce.lapce.desktop</launchable>
+    <launchable type="desktop-id">dev.pentacode.pentacode.desktop</launchable>
     <screenshots>
         <screenshot type="default" environment="plasma">
-            <caption>Lapce source project opened in Lapce with Rust source code file opened</caption>
+            <caption>Pentacode source project opened in Pentacode with Rust source code file opened</caption>
             <image type="source" width="1000" height="700">https://raw.githubusercontent.com/lapce/lapce/refs/tags/v0.4.5/extra/images/linux/code-file-with-highlight.png</image>
         </screenshot>
     </screenshots>

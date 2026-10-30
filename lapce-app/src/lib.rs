@@ -48,3 +48,6 @@ pub mod workspace;
 
 #[cfg(windows)]
 extern crate windows_sys as windows;
+
+pub mod surface;
+pub mod project;

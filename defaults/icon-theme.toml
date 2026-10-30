@@ -1,7 +1,7 @@
 #:schema ../extra/schemas/icon-theme.json
 
 [icon-theme]
-name = "Lapce Codicons"
+name = "Pentacode Codicons"
 
 [icon-theme.ui]
 "logo" = "lapce_logo.svg"

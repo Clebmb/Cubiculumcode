@@ -5,6 +5,9 @@ version      = { workspace = true }
 authors      = { workspace = true }
 edition      = { workspace = true }
 rust-version = { workspace = true }
+# src/bin/lapce.rs is declared as `pentacode` by the workspace root package;
+# without this Cargo also auto-discovers it as a binary named `lapce`.
+autobins     = false
 
 [dependencies]
 alacritty_terminal = { workspace = true }

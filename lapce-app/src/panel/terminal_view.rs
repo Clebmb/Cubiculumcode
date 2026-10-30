@@ -6,7 +6,7 @@ use floem::{
     event::{Event, EventListener, EventPropagation},
     kurbo::Size,
     menu::{Menu, MenuItem},
-    reactive::{SignalGet, SignalUpdate, SignalWith, create_rw_signal},
+    reactive::{RwSignal, SignalGet, SignalUpdate, SignalWith, create_rw_signal},
     style::CursorStyle,
     views::{
         Decorators, container, dyn_stack, empty, label,
@@ -28,6 +28,8 @@ use crate::{
     },
     window_tab::{Focus, WindowTabData},
 };
+
+use crate::surface::SurfaceId;
 
 pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let focus = window_tab_data.common.focus;
@@ -65,10 +67,35 @@ fn terminal_tab_header(window_tab_data: Rc<WindowTabData>) -> impl View {
                         index.set(i);
                     }
                 }
-                tabs
+                // Identity, order and focus come from the strip, like the editor bar.
+                let strip = terminal.tab_info.with(|info| info.surface_strip());
+                debug_assert_eq!(
+                    strip.len(),
+                    tabs.len(),
+                    "terminal strip diverged from tabs"
+                );
+                debug_assert_eq!(
+                    strip.active_index(),
+                    terminal.tab_info.with_untracked(|info| {
+                        info.active.min(info.tabs.len().saturating_sub(1))
+                    }),
+                    "terminal strip focus diverged from active tab"
+                );
+                tabs.iter()
+                    .zip(strip.tabs())
+                    .map(|((index, tab), surface)| {
+                        (*index, tab.clone(), surface.id())
+                    })
+                    .collect::<Vec<_>>()
             },
-            |(_, tab)| tab.terminal_tab_id,
-            move |(index, tab)| {
+            |(_, _, surface_id): &(RwSignal<usize>, TerminalTabData, SurfaceId)| {
+                *surface_id
+            },
+            move |(index, tab, _surface_id): (
+                RwSignal<usize>,
+                TerminalTabData,
+                SurfaceId,
+            )| {
                 let terminal = terminal.clone();
                 let local_terminal = terminal.clone();
                 let terminal_tab_id = tab.terminal_tab_id;

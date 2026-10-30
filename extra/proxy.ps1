@@ -6,7 +6,7 @@ param(
 
 $proxy = (Join-Path $directory 'lapce.exe')
 
-$LapceProcesses = (Get-Process -Name 'lapce' -EA SilentlyContinue).Count
+$LapceProcesses = (Get-Process -Name 'pentacode' -EA SilentlyContinue).Count
 if ($LapceProcesses -ne 0) {
     Write-Host 'Proxy currently in use. Aborting installation'
     exit

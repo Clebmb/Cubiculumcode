@@ -1,8 +1,59 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Once;
 
 use directories::{BaseDirs, ProjectDirs};
 
 use crate::meta::NAME;
+
+/// Application name used before the rename to Pentacode. Anything found in the
+/// legacy location is copied into the new one on first launch, so settings,
+/// keymaps, themes and the workspace database survive the rebrand.
+const LEGACY_NAME: &str = "Lapce";
+
+static LEGACY_MIGRATION: Once = Once::new();
+
+fn legacy_name() -> String {
+    NAME.replacen("Pentacode", LEGACY_NAME, 1)
+}
+
+fn copy_dir_all(src: &Path, dst: &Path) {
+    if let Err(err) = std::fs::create_dir_all(dst) {
+        tracing::error!("failed to create {dst:?}: {err:?}");
+        return;
+    }
+
+    let entries = match std::fs::read_dir(src) {
+        Ok(entries) => entries,
+        Err(err) => {
+            tracing::error!("failed to read {src:?}: {err:?}");
+            return;
+        }
+    };
+
+    for entry in entries.flatten() {
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir_all(&from, &to);
+        } else if !to.exists() {
+            if let Err(err) = std::fs::copy(&from, &to) {
+                tracing::error!("failed to migrate {from:?}: {err:?}");
+            }
+        }
+    }
+}
+
+/// Copy a directory tree over from the pre-rename location when the new one
+/// doesn't exist yet. The legacy tree is left in place so an older install keeps
+/// working and a failed migration can be retried.
+fn migrate_legacy_dir(old: &Path, new: &Path) {
+    if new.exists() || !old.exists() {
+        return;
+    }
+
+    copy_dir_all(old, new);
+    tracing::info!("Migrated legacy Lapce data from {old:?} to {new:?}");
+}
 
 pub struct Directory {}
 
@@ -13,15 +64,34 @@ impl Directory {
 
     #[cfg(not(feature = "portable"))]
     fn project_dirs() -> Option<ProjectDirs> {
-        ProjectDirs::from("dev", "lapce", NAME)
+        let dirs = ProjectDirs::from("dev", "pentacode", NAME)?;
+
+        LEGACY_MIGRATION.call_once(|| {
+            let legacy = legacy_name();
+            if legacy == NAME {
+                return;
+            }
+            let Some(old) = ProjectDirs::from("dev", "lapce", &legacy) else {
+                return;
+            };
+
+            migrate_legacy_dir(old.config_dir(), dirs.config_dir());
+            migrate_legacy_dir(old.data_dir(), dirs.data_dir());
+            migrate_legacy_dir(old.data_local_dir(), dirs.data_local_dir());
+        });
+
+        Some(dirs)
     }
 
-    /// Return path adjacent to lapce executable when built as portable
+    /// Return path adjacent to pentacode executable when built as portable
     #[cfg(feature = "portable")]
     fn project_dirs() -> Option<ProjectDirs> {
         if let Ok(current_exe) = std::env::current_exe() {
             if let Some(parent) = current_exe.parent() {
-                return ProjectDirs::from_path(parent.join("lapce-data"));
+                let legacy = parent.join("lapce-data");
+                let dir = parent.join("pentacode-data");
+                migrate_legacy_dir(&legacy, &dir);
+                return ProjectDirs::from_path(dir);
             }
             unreachable!("Couldn't obtain current process parent path");
         }

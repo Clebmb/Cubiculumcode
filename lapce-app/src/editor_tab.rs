@@ -402,6 +402,8 @@ impl EditorTabChild {
     }
 }
 
+use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind, TabStrip};
+
 #[derive(Clone)]
 pub struct EditorTabData {
     pub scope: Scope,
@@ -480,5 +482,38 @@ impl EditorTabData {
                 .map(|(_, _, child)| child.child_info(data))
                 .collect(),
         }
+    }
+
+    /// Project the legacy child list into a surface strip.
+    ///
+    /// The children stay authoritative; this is a view of them, carrying identity,
+    /// kind, order and focus. Titles are not part of it: they live on the per-child
+    /// `view_info` memos the renderer already builds, and step 4 attaches them when
+    /// the tab bar starts rendering from the strip.
+    pub fn surface_strip(&self) -> TabStrip {
+        let surfaces = self.children.iter().map(|(_, _, child)| {
+            let kind = SurfaceKind::from(child);
+            Surface::new(
+                SurfaceId::from_parts(kind, child.id()),
+                kind,
+                String::new(),
+            )
+        });
+        TabStrip::from_ordered(Dock::Stage, surfaces, self.active)
+    }
+
+    /// Resolve the legacy child behind a surface id.
+    ///
+    /// The tab bar carries ids, not children; this is the one place that maps back
+    /// while the per-dock surface registry does not exist yet.
+    pub fn child_for_surface(
+        &self,
+        surface_id: SurfaceId,
+    ) -> Option<EditorTabChild> {
+        self.children.iter().find_map(|(_, _, child)| {
+            let kind = SurfaceKind::from(child);
+            (SurfaceId::from_parts(kind, child.id()) == surface_id)
+                .then(|| child.clone())
+        })
     }
 }

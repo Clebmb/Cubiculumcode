@@ -320,7 +320,7 @@ impl DapClient {
     pub(crate) fn initialize(&mut self) -> Result<()> {
         let params = dap_types::InitializeParams {
             client_id: Some("lapce".to_owned()),
-            client_name: Some("Lapce".to_owned()),
+            client_name: Some("Pentacode".to_owned()),
             adapter_id: "".to_string(),
             locale: Some("en-us".to_owned()),
             lines_start_at_one: Some(true),
