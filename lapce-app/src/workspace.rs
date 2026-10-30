@@ -151,9 +151,34 @@ impl std::fmt::Display for LapceWorkspace {
     }
 }
 
+/// One project as it is written to disk: just its root and display name.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ProjectSnapshot {
+    pub root: PathBuf,
+    pub name: String,
+}
+
+/// One workspace as it is written to disk. `project` indexes `WorkspaceInfo::projects`;
+/// `None` means the snapshot outlived its project and should be skipped on restore.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct WorkspaceSnapshot {
+    pub project: Option<usize>,
+    pub name: String,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct WorkspaceInfo {
     pub split: SplitInfo,
     pub panel: PanelInfo,
     pub breakpoints: HashMap<PathBuf, Vec<LapceBreakpoint>>,
+    /// Projects open in the window, in rail order. Empty for pre-Projects layouts.
+    #[serde(default)]
+    pub projects: Vec<ProjectSnapshot>,
+    /// Workspaces in `WorkspaceSet` order, so `active_workspace` can index them.
+    #[serde(default)]
+    pub workspaces: Vec<WorkspaceSnapshot>,
+    #[serde(default)]
+    pub active_project: Option<usize>,
+    #[serde(default)]
+    pub active_workspace: Option<usize>,
 }

@@ -210,7 +210,8 @@ pub struct WindowTabData {
     pub common: Rc<CommonData>,
     pub projects: RwSignal<ProjectManager>,
     pub workspaces: RwSignal<WorkspaceSet>,
-    pub proxies: ProxyTable<ProxyRpcHandler>,
+    /// Disabled volts for this workspace, kept so later projects can spawn a proxy.
+    pub all_disabled_volts: Vec<lapce_rpc::plugin::VoltID>,
 }
 
 impl std::fmt::Debug for WindowTabData {
@@ -313,6 +314,30 @@ impl WindowTabData {
         let project = projects.add(path.clone());
         self.projects.set(projects);
 
+        // Give the project its own proxy. Terminals resolve through `common.proxies`,
+        // so a shell created while this project is active runs in its own process.
+        if !self.common.proxies.get_untracked().contains(project) {
+            let proxy = new_proxy(
+                Arc::new(LapceWorkspace {
+                    kind: LapceWorkspaceType::Local,
+                    path: Some(path.clone()),
+                    last_open: 0,
+                }),
+                self.all_disabled_volts.clone(),
+                self.common
+                    .window_common
+                    .extra_plugin_paths
+                    .as_ref()
+                    .clone(),
+                self.common.config.get_untracked().plugins.clone(),
+                self.common.term_tx.clone(),
+            );
+            let handler = proxy.proxy_rpc.clone();
+            self.common.proxies.update(|table| {
+                table.insert(project, handler);
+            });
+        }
+
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -384,7 +409,7 @@ impl WindowTabData {
 
         let proxy = new_proxy(
             workspace.clone(),
-            all_disabled_volts,
+            all_disabled_volts.clone(),
             window_common.extra_plugin_paths.as_ref().clone(),
             config.plugins.clone(),
             term_tx.clone(),
@@ -603,9 +628,43 @@ impl WindowTabData {
 
         // Register the window's workspace in the project model. With no path (a
         // remote or empty workspace) there is nothing to key a proxy on yet.
+        // Restore the saved project model when there is one; an older workspace record
+        // has no projects, so fall back to registering this window's folder.
         let mut projects = ProjectManager::new();
         let mut workspaces = WorkspaceSet::new();
-        if let Some(path) = workspace.path.as_ref() {
+        if let Some(info) = workspace_info
+            .as_ref()
+            .filter(|info| !info.projects.is_empty())
+        {
+            let ids = info
+                .projects
+                .iter()
+                .map(|snapshot| projects.add(snapshot.root.clone()))
+                .collect::<Vec<_>>();
+            let mut opened = Vec::with_capacity(info.workspaces.len());
+            for snapshot in &info.workspaces {
+                opened.push(
+                    snapshot
+                        .project
+                        .and_then(|index| ids.get(index).copied())
+                        .map(|project| {
+                            workspaces.open(project, snapshot.name.clone())
+                        }),
+                );
+            }
+            if let Some(project) = info
+                .active_project
+                .and_then(|index| ids.get(index).copied())
+            {
+                let _ = projects.set_active(project);
+            }
+            if let Some(workspace) = info
+                .active_workspace
+                .and_then(|index| opened.get(index).copied().flatten())
+            {
+                let _ = workspaces.set_active(workspace);
+            }
+        } else if let Some(path) = workspace.path.as_ref() {
             let project = projects.add(path.clone());
             let name = workspace
                 .display()
@@ -620,6 +679,18 @@ impl WindowTabData {
             proxies.insert(project, proxy.proxy_rpc.clone());
         }
         common.project.set(projects.active_id());
+        if let Some(project) = projects.active_id() {
+            if let Some(root) = projects
+                .get(project)
+                .map(|project| project.root().to_path_buf())
+            {
+                common.active_workspace.set(Some(Arc::new(LapceWorkspace {
+                    kind: LapceWorkspaceType::Local,
+                    path: Some(root),
+                    last_open: 0,
+                })));
+            }
+        }
         common.proxies.set(proxies.clone());
 
         let window_tab_data = Self {
@@ -654,7 +725,7 @@ impl WindowTabData {
             messages: cx.create_rw_signal(Vec::new()),
             projects: cx.create_rw_signal(projects),
             workspaces: cx.create_rw_signal(workspaces),
-            proxies,
+            all_disabled_volts: all_disabled_volts.clone(),
             common,
         };
 
@@ -2582,6 +2653,48 @@ impl WindowTabData {
                     (path, breakpoints.into_values().collect::<Vec<_>>())
                 })
                 .collect(),
+
+            projects: self
+                .projects
+                .get_untracked()
+                .projects()
+                .iter()
+                .map(|project| crate::workspace::ProjectSnapshot {
+                    root: project.root().to_path_buf(),
+                    name: project.name().to_string(),
+                })
+                .collect(),
+            workspaces: {
+                let manager = self.projects.get_untracked();
+                let set = self.workspaces.get_untracked();
+                set.workspaces()
+                    .iter()
+                    .map(|workspace| crate::workspace::WorkspaceSnapshot {
+                        project: manager
+                            .projects()
+                            .iter()
+                            .position(|project| project.id() == workspace.project()),
+                        name: workspace.name().to_string(),
+                    })
+                    .collect()
+            },
+            active_project: {
+                let manager = self.projects.get_untracked();
+                manager.active_id().and_then(|id| {
+                    manager
+                        .projects()
+                        .iter()
+                        .position(|project| project.id() == id)
+                })
+            },
+            active_workspace: {
+                let set = self.workspaces.get_untracked();
+                set.active_id().and_then(|id| {
+                    set.workspaces()
+                        .iter()
+                        .position(|workspace| workspace.id() == id)
+                })
+            },
         }
     }
 
