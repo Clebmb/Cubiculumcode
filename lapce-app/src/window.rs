@@ -321,6 +321,11 @@ impl WindowData {
                     self.active.set(active);
                 }
             }
+            WindowCommand::OpenProjectAt { path } => {
+                if let Some(window_tab) = self.active_window_tab() {
+                    window_tab.open_project(path);
+                }
+            }
             WindowCommand::NewWindow => {
                 self.app_command
                     .send(AppCommand::NewWindow { folder: None });

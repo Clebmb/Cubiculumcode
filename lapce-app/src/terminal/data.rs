@@ -367,9 +367,17 @@ impl TerminalData {
         common: Rc<CommonData>,
         launch_error: RwSignal<Option<String>>,
     ) -> Arc<RwLock<RawTerminal>> {
+        // A terminal belongs to the project that was active when it was created.
+        // Until a project has its own proxy this resolves to the window's proxy.
+        let proxy = common
+            .project
+            .get_untracked()
+            .and_then(|project| common.proxies.get_untracked().get(project).cloned())
+            .unwrap_or_else(|| common.proxy.clone());
+
         let raw = Arc::new(RwLock::new(RawTerminal::new(
             term_id,
-            common.proxy.clone(),
+            proxy.clone(),
             common.term_notification_tx.clone(),
         )));
 
@@ -422,7 +430,7 @@ impl TerminalData {
             {
                 tracing::error!("{:?}", err);
             }
-            common.proxy.new_terminal(term_id, profile);
+            proxy.new_terminal(term_id, profile);
         }
 
         raw

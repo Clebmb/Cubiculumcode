@@ -12,6 +12,7 @@
 use crate::surface::DockSet;
 
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -283,6 +284,64 @@ impl WorkspaceSet {
     }
 }
 
+/// One proxy per project.
+///
+/// Deliberately separate from `ProjectManager` so the manager stays free of process
+/// handles: `T` is whatever the call site uses (`ProxyRpcHandler`, a `ProxyData`, or a
+/// test double). Removing an entry drops exactly one project's proxy and nothing else,
+/// which is what keeps switching projects non-destructive.
+#[derive(Clone, Debug)]
+pub struct ProxyTable<T> {
+    entries: HashMap<ProjectId, T>,
+}
+
+impl<T> Default for ProxyTable<T> {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+        }
+    }
+}
+
+impl<T> ProxyTable<T> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Insert a project's proxy, returning the one it replaced.
+    pub fn insert(&mut self, project: ProjectId, proxy: T) -> Option<T> {
+        self.entries.insert(project, proxy)
+    }
+
+    pub fn get(&self, project: ProjectId) -> Option<&T> {
+        self.entries.get(&project)
+    }
+
+    pub fn get_mut(&mut self, project: ProjectId) -> Option<&mut T> {
+        self.entries.get_mut(&project)
+    }
+
+    pub fn contains(&self, project: ProjectId) -> bool {
+        self.entries.contains_key(&project)
+    }
+
+    pub fn remove(&mut self, project: ProjectId) -> Option<T> {
+        self.entries.remove(&project)
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn projects(&self) -> impl Iterator<Item = ProjectId> + '_ {
+        self.entries.keys().copied()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,5 +470,41 @@ mod tests {
         assert_eq!(workspaces.for_project(ids[1]).count(), 1);
         assert_eq!(workspaces.active_id(), Some(wb));
         assert!(!workspaces.set_active(wa));
+    }
+
+    #[test]
+    fn a_project_holds_exactly_one_proxy() {
+        let (_projects, ids) = projects_with(&["/work/a"]);
+        let mut proxies: ProxyTable<&'static str> = ProxyTable::new();
+
+        assert!(proxies.insert(ids[0], "first").is_none());
+        assert_eq!(proxies.insert(ids[0], "second"), Some("first"));
+
+        assert_eq!(proxies.len(), 1);
+        assert_eq!(proxies.get(ids[0]), Some(&"second"));
+    }
+
+    #[test]
+    fn removing_one_proxy_leaves_other_projects_running() {
+        let (_projects, ids) = projects_with(&["/work/a", "/work/b"]);
+        let mut proxies: ProxyTable<&'static str> = ProxyTable::new();
+        proxies.insert(ids[0], "a");
+        proxies.insert(ids[1], "b");
+
+        assert_eq!(proxies.remove(ids[0]), Some("a"));
+        assert_eq!(proxies.get(ids[0]), None);
+        assert_eq!(proxies.get(ids[1]), Some(&"b"));
+        assert_eq!(proxies.len(), 1);
+    }
+
+    #[test]
+    fn an_unknown_project_has_no_proxy() {
+        let (_projects, ids) = projects_with(&["/work/a"]);
+        let proxies: ProxyTable<&'static str> = ProxyTable::new();
+
+        assert!(!proxies.contains(ids[0]));
+        assert_eq!(proxies.get(ids[0]), None);
+        assert!(proxies.is_empty());
+        assert_eq!(proxies.projects().count(), 0);
     }
 }

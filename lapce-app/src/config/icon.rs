@@ -41,6 +41,7 @@ impl LapceIcons {
     pub const TYPE_HIERARCHY: &'static str = "type_hierarchy";
 
     pub const FILE: &'static str = "file";
+    pub const PROJECTS: &'static str = "projects";
     pub const FILE_EXPLORER: &'static str = "file_explorer";
     pub const FILE_PICKER_UP: &'static str = "file_picker_up";
 

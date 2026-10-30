@@ -197,8 +197,14 @@ impl TerminalPanelData {
         run_debug: Option<RunDebugProcess>,
         profile: Option<TerminalProfile>,
     ) -> TerminalTabData {
+        // Start in the active project's directory, not the window's original one.
+        let workspace = self
+            .common
+            .active_workspace
+            .get_untracked()
+            .unwrap_or_else(|| self.workspace.clone());
         let terminal_tab = TerminalTabData::new_run_debug(
-            self.workspace.clone(),
+            workspace,
             run_debug,
             profile,
             self.common.clone(),

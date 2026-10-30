@@ -88,6 +88,16 @@ pub fn file_explorer_panel(
         .debug_name("File Explorer Panel")
 }
 
+/// The file tree on its own, for hosting outside a `PanelBuilder` — the rail's Files tab.
+pub fn file_explorer_rail(window_tab_data: Rc<WindowTabData>) -> impl View {
+    container(file_explorer_view(
+        window_tab_data.file_explorer.clone(),
+        window_tab_data.source_control.clone(),
+    ))
+    .style(|s| s.size_full())
+    .debug_name("Rail File Explorer")
+}
+
 /// Initialize the file explorer's naming (renaming, creating, etc.) editor with the given path.
 fn initialize_naming_editor_with_path(data: &FileExplorerData, path: &Path) {
     let file_name = path.file_name().unwrap_or_default().to_string_lossy();

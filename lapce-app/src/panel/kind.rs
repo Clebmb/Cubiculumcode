@@ -8,6 +8,7 @@ use crate::config::icon::LapceIcons;
     Clone, Copy, PartialEq, Serialize, Deserialize, Hash, Eq, Debug, EnumIter,
 )]
 pub enum PanelKind {
+    Projects,
     Terminal,
     FileExplorer,
     SourceControl,
@@ -24,6 +25,7 @@ pub enum PanelKind {
 impl PanelKind {
     pub fn svg_name(&self) -> &'static str {
         match &self {
+            PanelKind::Projects => LapceIcons::PROJECTS,
             PanelKind::Terminal => LapceIcons::TERMINAL,
             PanelKind::FileExplorer => LapceIcons::FILE_EXPLORER,
             PanelKind::SourceControl => LapceIcons::SCM,
@@ -50,6 +52,7 @@ impl PanelKind {
 
     pub fn default_position(&self) -> PanelPosition {
         match self {
+            PanelKind::Projects => PanelPosition::LeftTop,
             PanelKind::Terminal => PanelPosition::BottomLeft,
             PanelKind::FileExplorer => PanelPosition::LeftTop,
             PanelKind::SourceControl => PanelPosition::LeftTop,

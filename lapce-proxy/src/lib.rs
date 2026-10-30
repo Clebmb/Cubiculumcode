@@ -145,7 +145,9 @@ pub fn register_lapce_path() -> Result<()> {
     let current_path = std::env::var("PATH")?;
     let paths = std::env::split_paths(&current_path);
     for path in paths {
-        if exedir == path.canonicalize()? {
+        // Stale entries are normal on Windows; canonicalize() on one returns NotFound,
+        // which used to abort registration and log an error on every launch.
+        if path.canonicalize().is_ok_and(|path| path == exedir) {
             return Ok(());
         }
     }

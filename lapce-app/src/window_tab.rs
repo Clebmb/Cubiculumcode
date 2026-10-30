@@ -82,7 +82,9 @@ use crate::{
     palette::{DEFAULT_RUN_TOML, PaletteData, PaletteStatus, kind::PaletteKind},
     panel::{
         call_hierarchy_view::{CallHierarchyData, CallHierarchyItemData},
-        data::{PanelData, PanelSection, default_panel_order},
+        data::{
+            PanelData, PanelSection, default_panel_order, ensure_projects_panel,
+        },
         kind::PanelKind,
         position::PanelContainerPosition,
     },
@@ -157,6 +159,13 @@ pub struct CommonData {
     pub breakpoints: RwSignal<BTreeMap<PathBuf, BTreeMap<usize, LapceBreakpoint>>>,
     // the current focused view which will receive keyboard events
     pub keyboard_focus: RwSignal<Option<ViewId>>,
+    /// The project this window is showing; proxies and terminals resolve against it.
+    pub project: RwSignal<Option<ProjectId>>,
+    /// Live proxy per project. `proxy` above stays as the fallback for untracked code.
+    pub proxies: RwSignal<ProxyTable<ProxyRpcHandler>>,
+    /// Workspace of the active project; terminals created now start here.
+    /// `None` means "the window's own workspace", which is the single-project case.
+    pub active_workspace: RwSignal<Option<Arc<LapceWorkspace>>>,
     pub window_common: Rc<WindowCommonData>,
 }
 
@@ -168,7 +177,7 @@ impl std::fmt::Debug for CommonData {
     }
 }
 
-use crate::project::{ProjectManager, WorkspaceSet};
+use crate::project::{ProjectId, ProjectManager, ProxyTable, WorkspaceSet};
 use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind};
 
 #[derive(Clone)]
@@ -199,8 +208,9 @@ pub struct WindowTabData {
     pub progresses: RwSignal<IndexMap<ProgressToken, WorkProgress>>,
     pub messages: RwSignal<Vec<(String, ShowMessageParams)>>,
     pub common: Rc<CommonData>,
-    pub projects: ProjectManager,
+    pub projects: RwSignal<ProjectManager>,
     pub workspaces: RwSignal<WorkspaceSet>,
+    pub proxies: ProxyTable<ProxyRpcHandler>,
 }
 
 impl std::fmt::Debug for WindowTabData {
@@ -292,6 +302,37 @@ impl KeyPressFocus for WindowTabData {
 }
 
 impl WindowTabData {
+    /// Open `path` as another project in this window.
+    ///
+    /// Deliberately not `WindowCommand::SetWorkspace`: that rebuilds the window tab and
+    /// would take every running terminal with it. Here the tab, its proxy and its
+    /// terminals survive; only the active project and workspace change, so new
+    /// terminals start in `path`.
+    pub fn open_project(&self, path: PathBuf) {
+        let mut projects = self.projects.get_untracked();
+        let project = projects.add(path.clone());
+        self.projects.set(projects);
+
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("workspace")
+            .to_string();
+        let mut workspaces = self.workspaces.get_untracked();
+        let _ = workspaces.open(project, name);
+        self.workspaces.set(workspaces);
+
+        self.common.project.set(Some(project));
+        self.common
+            .active_workspace
+            .set(Some(Arc::new(LapceWorkspace {
+                kind: LapceWorkspaceType::Local,
+                path: Some(path.clone()),
+                last_open: 0,
+            })));
+        self.file_explorer.set_root_path(path);
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         cx: Scope,
@@ -375,6 +416,9 @@ impl WindowTabData {
         });
 
         let common = Rc::new(CommonData {
+            project: cx.create_rw_signal(None),
+            proxies: cx.create_rw_signal(ProxyTable::new()),
+            active_workspace: cx.create_rw_signal(None),
             workspace: workspace.clone(),
             scope: cx,
             keypress,
@@ -467,6 +511,7 @@ impl WindowTabData {
             .map(|i| {
                 let panel_order = db
                     .get_panel_orders()
+                    .map(ensure_projects_panel)
                     .unwrap_or_else(|_| default_panel_order());
                 PanelData {
                     panels: cx.create_rw_signal(panel_order),
@@ -486,6 +531,7 @@ impl WindowTabData {
             .unwrap_or_else(|| {
                 let panel_order = db
                     .get_panel_orders()
+                    .map(ensure_projects_panel)
                     .unwrap_or_else(|_| default_panel_order());
                 PanelData::new(
                     cx,
@@ -567,6 +613,15 @@ impl WindowTabData {
             workspaces.open(project, name);
         }
 
+        // Publish which proxy serves this window's project. Terminals still resolve
+        // through `common.proxy`; this table is what per-project routing will read.
+        let mut proxies = ProxyTable::new();
+        if let Some(project) = projects.active_id() {
+            proxies.insert(project, proxy.proxy_rpc.clone());
+        }
+        common.project.set(projects.active_id());
+        common.proxies.set(proxies.clone());
+
         let window_tab_data = Self {
             scope: cx,
             window_tab_id: WindowTabId::next(),
@@ -597,8 +652,9 @@ impl WindowTabData {
             update_in_progress: cx.create_rw_signal(false),
             progresses: cx.create_rw_signal(IndexMap::new()),
             messages: cx.create_rw_signal(Vec::new()),
-            projects,
+            projects: cx.create_rw_signal(projects),
             workspaces: cx.create_rw_signal(workspaces),
+            proxies,
             common,
         };
 
@@ -804,6 +860,25 @@ impl WindowTabData {
             }
 
             // ==== Files / Folders ====
+            OpenProject => {
+                if !self.workspace.kind.is_remote() {
+                    let window_command = self.common.window_common.window_command;
+                    let mut options = FileDialogOptions::new()
+                        .title("Choose a folder for the new project")
+                        .select_directories();
+                    if let Some(parent) =
+                        self.workspace.path.as_ref().and_then(|path| path.parent())
+                    {
+                        options = options.force_starting_directory(parent);
+                    }
+                    open_file(options, move |file| {
+                        if let Some(path) = file.and_then(|mut file| file.path.pop()) {
+                            window_command
+                                .send(WindowCommand::OpenProjectAt { path });
+                        }
+                    });
+                }
+            }
             OpenFolder => {
                 if !self.workspace.kind.is_remote() {
                     let window_command = self.common.window_common.window_command;
@@ -1137,7 +1212,7 @@ impl WindowTabData {
             }
 
             // ==== Terminal ====
-            NewTerminalTab => {
+            NewWorkspace => {
                 let tab = self.terminal.new_tab(
                     self.common
                         .config
@@ -2740,7 +2815,8 @@ impl WindowTabData {
     /// Toggle a specific kind of panel.
     fn toggle_panel_focus(&self, kind: PanelKind) {
         let should_hide = match kind {
-            PanelKind::Plugin
+            PanelKind::Projects
+            | PanelKind::Plugin
             | PanelKind::Problem
             | PanelKind::Debug
             | PanelKind::CallHierarchy

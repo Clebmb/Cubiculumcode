@@ -4,6 +4,7 @@
 name = "Pentacode Codicons"
 
 [icon-theme.ui]
+"projects" = "projects.svg"
 "logo" = "lapce_logo.svg"
 "menu" = "menu.svg"
 "link" = "link.svg"

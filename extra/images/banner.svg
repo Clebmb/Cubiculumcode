@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1679 512" width="1679" height="512" role="img" aria-label="Pentacode">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="90" y1="60" x2="430" y2="470">
+      <stop offset="0" stop-color="#4a88e6"/>
+      <stop offset="0.5" stop-color="#1d5fc4"/>
+      <stop offset="1" stop-color="#154a9f"/>
+    </linearGradient>
+    <linearGradient id="gt" gradientUnits="userSpaceOnUse" x1="315" y1="190" x2="1639" y2="450">
+      <stop offset="0" stop-color="#4a88e6"/>
+      <stop offset="0.5" stop-color="#1d5fc4"/>
+      <stop offset="1" stop-color="#154a9f"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feOffset in="blur" dx="0" dy="9" result="off"/>
+      <feFlood flood-color="#0a2a5e" flood-opacity="0.38"/>
+      <feComposite in2="off" operator="in" result="shadowColor"/>
+      <feMerge><feMergeNode in="shadowColor"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowText" filterUnits="userSpaceOnUse" x="275" y="120" width="1679" height="360">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feOffset in="blur" dx="0" dy="9" result="off"/>
+      <feFlood flood-color="#0a2a5e" flood-opacity="0.38"/>
+      <feComposite in2="off" operator="in" result="shadowColor"/>
+      <feMerge><feMergeNode in="shadowColor"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <!-- the pentagon silhouette, used to split the lettering into "inside" (white) and "outside" (gradient) -->
+    <mask id="inside" maskUnits="userSpaceOnUse" x="0" y="0" width="1679" height="512">
+      <polygon fill="#fff" stroke="#fff" stroke-width="36" stroke-linejoin="round"
+        points="256,76 450.5,217.3 376.2,445.7 135.8,445.7 61.5,217.3"/>
+    </mask>
+    <g id="word" fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M352 320 H456 A52 52 0 1 0 440.77 356.77 M506 372 V268 M506 320 A52 52 0 0 1 610 320 V372 M694 226 V340 A32 32 0 0 0 726 372 M660 268 H728 M778 320 A52 52 0 1 1 882 320 A52 52 0 1 1 778 320 M882 268 V372 M1020.77 283.23 A52 52 0 1 0 1020.77 356.77 M1074 320 A52 52 0 1 1 1178 320 A52 52 0 1 1 1074 320 M1228 320 A52 52 0 1 1 1332 320 A52 52 0 1 1 1228 320 M1332 196 V372 M1382 320 H1486 A52 52 0 1 0 1470.77 356.77"/>
+    </g>
+    <g id="p" fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M210 372 V196 H250 A50 50 0 0 1 250 296 H210"/>
+    </g>
+    <g id="us" fill="none" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1542 372 H1608"/>
+    </g>
+  </defs>
+
+  <!-- 1. gradient lettering + end underscore (the part of it over the pentagon is covered by layer 2) -->
+  <g filter="url(#shadowText)">
+    <use xlink:href="#word" stroke="url(#gt)"/>
+    <use xlink:href="#us" stroke="url(#gt)"/>
+  </g>
+
+  <!-- 2. pentagon -->
+  <g filter="url(#shadow)">
+    <polygon fill="url(#g)" stroke="url(#g)" stroke-width="36" stroke-linejoin="round"
+      points="256,76 450.5,217.3 376.2,445.7 135.8,445.7 61.5,217.3"/>
+  </g>
+
+  <!-- 3. white lettering, visible only inside the pentagon -->
+  <g mask="url(#inside)">
+    <use xlink:href="#p" stroke="#fff"/>
+    <use xlink:href="#word" stroke="#fff"/>
+  </g>
+</svg>

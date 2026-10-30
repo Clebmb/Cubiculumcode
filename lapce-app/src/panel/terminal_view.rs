@@ -253,7 +253,7 @@ fn terminal_tab_header(window_tab_data: Rc<WindowTabData>) -> impl View {
         container(clickable_icon(
             || LapceIcons::ADD,
             move || {
-                workbench_command.send(LapceWorkbenchCommand::NewTerminalTab);
+                workbench_command.send(LapceWorkbenchCommand::NewWorkspace);
             },
             || false,
             || false,

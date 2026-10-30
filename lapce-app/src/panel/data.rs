@@ -20,11 +20,24 @@ use crate::{
 
 pub type PanelOrder = im::HashMap<PanelPosition, im::Vector<PanelKind>>;
 
+/// Make sure the Projects tab exists in a loaded panel order.
+///
+/// A saved layout predates this panel, so loading it verbatim would hide the tab
+/// entirely; it belongs first in the left group, like the default order.
+pub fn ensure_projects_panel(mut order: PanelOrder) -> PanelOrder {
+    let left = order.entry(PanelPosition::LeftTop).or_default();
+    if !left.contains(&PanelKind::Projects) {
+        left.insert(0, PanelKind::Projects);
+    }
+    order
+}
+
 pub fn default_panel_order() -> PanelOrder {
     let mut order = PanelOrder::new();
     order.insert(
         PanelPosition::LeftTop,
         im::vector![
+            PanelKind::Projects,
             PanelKind::FileExplorer,
             PanelKind::Plugin,
             PanelKind::SourceControl,

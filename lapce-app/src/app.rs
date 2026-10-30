@@ -405,7 +405,14 @@ impl AppData {
                     }
                 }
                 Err(err) => {
-                    tracing::error!("{:?}", err);
+                    // A first run has no saved app state; that is not a failure.
+                    let missing = err
+                        .downcast_ref::<std::io::Error>()
+                        .map(|io| io.kind() == std::io::ErrorKind::NotFound)
+                        .unwrap_or(false);
+                    if !missing {
+                        tracing::error!("{:?}", err);
+                    }
                 }
             }
         }
@@ -2223,6 +2230,137 @@ fn tooltip_tip<V: View + 'static>(
     })
 }
 
+use crate::project::{ProjectId, WorkspaceId};
+
+#[derive(Clone, PartialEq, Eq)]
+struct RailRow {
+    name: String,
+    heading: bool,
+    active: bool,
+    key: (u8, u64),
+    project: ProjectId,
+    workspace: Option<WorkspaceId>,
+}
+
+/// Leftmost rail: each project as a heading with its workspaces beneath it.
+///
+/// Clicking a workspace switches the active project and workspace in place; the window
+/// tab, its proxy and every running terminal are untouched. Project headings are labels,
+/// not targets — a project only becomes active through one of its workspaces.
+/// The left sidebar's Projects tab: workspaces grouped under their project.
+pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
+    let projects = window_tab_data.projects;
+    let workspaces = window_tab_data.workspaces;
+    let common = window_tab_data.common.clone();
+    let panel_common = common.clone();
+    let panel_files = window_tab_data.file_explorer.clone();
+    let config = common.config;
+
+    let rows = create_memo(move |_| {
+        let manager = projects.get();
+        let set = workspaces.get();
+        let active_workspace = set.active_id();
+        let mut rows = Vec::new();
+        for project in manager.projects() {
+            rows.push(RailRow {
+                name: project.name().to_string(),
+                heading: true,
+                active: manager.active_id() == Some(project.id()),
+                key: (0, project.id().raw()),
+                project: project.id(),
+                workspace: None,
+            });
+            for workspace in set
+                .workspaces()
+                .iter()
+                .filter(|workspace| workspace.project() == project.id())
+            {
+                rows.push(RailRow {
+                    name: workspace.name().to_string(),
+                    heading: false,
+                    active: active_workspace == Some(workspace.id()),
+                    key: (1, workspace.id().raw()),
+                    project: project.id(),
+                    workspace: Some(workspace.id()),
+                });
+            }
+        }
+        rows
+    });
+
+    let list = dyn_stack(
+        move || rows.get(),
+        |row| row.key,
+        move |row| {
+            let common = panel_common.clone();
+            let file_explorer = panel_files.clone();
+            let RailRow {
+                name,
+                heading,
+                active,
+                project,
+                workspace,
+                ..
+            } = row;
+            container(label(move || name.clone()))
+                .style(move |s| {
+                    let config = config.get();
+                    let font = config.ui.font_size() as f32;
+                    s.padding_horiz(10.0)
+                        .padding_vert(if heading { 6.0 } else { 4.0 })
+                        .font_size(if heading { font * 0.85 } else { font })
+                        .color(config.color(LapceColor::PANEL_FOREGROUND))
+                        .apply_if(active && !heading, |s| {
+                            s.background(config.color(LapceColor::PANEL_BACKGROUND))
+                        })
+                })
+                .on_click_stop(move |_| {
+                    let Some(workspace_id) = workspace else {
+                        return;
+                    };
+                    workspaces.update(|set| {
+                        set.set_active(workspace_id);
+                    });
+                    projects.update(|manager| {
+                        manager.set_active(project);
+                    });
+                    common.project.set(Some(project));
+                    if let Some(root) = projects
+                        .get_untracked()
+                        .get(project)
+                        .map(|project| project.root().to_path_buf())
+                    {
+                        common.active_workspace.set(Some(Arc::new(
+                            LapceWorkspace {
+                                kind: LapceWorkspaceType::Local,
+                                path: Some(root.clone()),
+                                last_open: 0,
+                            },
+                        )));
+                        file_explorer.set_root_path(root);
+                    }
+                })
+        },
+    )
+    .style(move |s| {
+        let config = config.get();
+        s.flex_col()
+            .padding_vert(4.0)
+            .font_size(config.ui.font_size() as f32)
+    });
+
+    let add = label(|| "+ Project".to_string()).on_click_stop(move |_| {
+        common.lapce_command.send(LapceCommand {
+            kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
+            data: None,
+        });
+    });
+
+    container(stack((list, add)).style(|s| s.flex_col().size_full()))
+        .style(|s| s.size_full())
+        .debug_name("Projects Panel")
+}
+
 fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
     let workbench_size = window_tab_data.common.workbench_size;
     let main_split_width = window_tab_data.main_split.width;
@@ -3944,7 +4082,13 @@ pub fn launch() {
                 return;
             }
             Err(err) => {
-                tracing::error!("{:?}", err);
+                // No socket simply means no other instance is running: the normal case.
+                let missing = err
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound);
+                if !missing {
+                    tracing::error!("{:?}", err);
+                }
             }
         }
     }
@@ -3979,23 +4123,35 @@ pub fn launch() {
         .context("Failed to spawn file watcher")
         .unwrap();
     if let Some(path) = LapceConfig::settings_file() {
-        if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive) {
-            tracing::error!("{:?}", err);
+        if path.exists() {
+            if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive)
+            {
+                tracing::error!("{:?}", err);
+            }
         }
     }
     if let Some(path) = Directory::themes_directory() {
-        if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive) {
-            tracing::error!("{:?}", err);
+        if path.exists() {
+            if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive)
+            {
+                tracing::error!("{:?}", err);
+            }
         }
     }
     if let Some(path) = LapceConfig::keymaps_file() {
-        if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive) {
-            tracing::error!("{:?}", err);
+        if path.exists() {
+            if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive)
+            {
+                tracing::error!("{:?}", err);
+            }
         }
     }
     if let Some(path) = Directory::plugins_directory() {
-        if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive) {
-            tracing::error!("{:?}", err);
+        if path.exists() {
+            if let Err(err) = watcher.watch(&path, notify::RecursiveMode::Recursive)
+            {
+                tracing::error!("{:?}", err);
+            }
         }
     }
 

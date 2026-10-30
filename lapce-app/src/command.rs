@@ -171,6 +171,9 @@ pub enum LapceWorkbenchCommand {
     #[strum(message = "Disable Modal Editing")]
     DisableModal,
 
+    #[strum(serialize = "open_project")]
+    #[strum(message = "Open Project in This Window")]
+    OpenProject,
     #[strum(serialize = "open_folder")]
     #[strum(message = "Open Folder")]
     OpenFolder,
@@ -317,9 +320,9 @@ pub enum LapceWorkbenchCommand {
     #[strum(message = "Create New Window Tab")]
     NewWindowTab,
 
-    #[strum(serialize = "new_terminal_tab")]
-    #[strum(message = "Create New Terminal Tab")]
-    NewTerminalTab,
+    #[strum(serialize = "new_workspace")]
+    #[strum(message = "Create New Workspace")]
+    NewWorkspace,
 
     #[strum(serialize = "close_terminal_tab")]
     #[strum(message = "Close Terminal Tab")]
@@ -829,6 +832,9 @@ pub enum WindowCommand {
     },
     NextWorkspaceTab,
     PreviousWorkspaceTab,
+    OpenProjectAt {
+        path: PathBuf,
+    },
     NewWindow,
     CloseWindow,
 }

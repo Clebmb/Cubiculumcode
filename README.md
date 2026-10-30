@@ -1,8 +1,6 @@
-<h1 align="center">
-  <!-- TODO(phase-0): replace with Pentacode logo artwork -->
-  <img src="extra/images/logo.png" width=200 height=200/><br>
-  Pentacode
-</h1>
+<p align="center">
+  <img src="extra/images/banner.svg" alt="Pentacode" width="720">
+</p>
 
 <h4 align="center">Agent-first, terminal-first code editor</h4>
 

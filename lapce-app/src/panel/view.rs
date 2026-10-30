@@ -471,6 +471,9 @@ fn panel_view(
         |p| *p,
         move |kind| {
             let view = match kind {
+                PanelKind::Projects => {
+                    crate::app::projects_panel(window_tab_data.clone()).into_any()
+                }
                 PanelKind::Terminal => {
                     terminal_panel(window_tab_data.clone()).into_any()
                 }
@@ -552,6 +555,7 @@ fn panel_picker(
         move |p| {
             let window_tab_data = window_tab_data.clone();
             let tooltip = match p {
+                PanelKind::Projects => "Projects",
                 PanelKind::Terminal => "Terminal",
                 PanelKind::FileExplorer => "File Explorer",
                 PanelKind::SourceControl => "Source Control",

@@ -150,6 +150,23 @@ impl FileExplorerData {
         data
     }
 
+    /// Re-root the tree at `path`, e.g. when the active workspace changes.
+    ///
+    /// The tree is shared by the activity panel and the rail's Files tab, so re-rooting
+    /// once updates both.
+    pub fn set_root_path(&self, path: PathBuf) {
+        self.root.set(FileNodeItem {
+            path: path.clone(),
+            is_dir: true,
+            read: false,
+            open: false,
+            children: HashMap::new(),
+            children_open_count: 0,
+        });
+        self.select.set(None);
+        self.toggle_expand(&path);
+    }
+
     /// Rename the currently selected file, if it exists.
     pub fn rename_selected(&self) {
         if let Some(file) = self.select.get_untracked() {
