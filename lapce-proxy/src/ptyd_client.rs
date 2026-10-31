@@ -109,6 +109,7 @@ mod tests {
                 cwd: None,
                 cols: 80,
                 rows: 24,
+                env: Default::default(),
             })
             .unwrap();
         client.send(&Request::Attach { term_id: 77 }).unwrap();

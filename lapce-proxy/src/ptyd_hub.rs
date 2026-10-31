@@ -158,6 +158,7 @@ impl DaemonHub {
                 cwd,
                 cols,
                 rows,
+                env: profile.environment.clone().unwrap_or_default(),
             });
         }
         self.send(&Request::Attach { term_id: key });

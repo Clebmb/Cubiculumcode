@@ -22,6 +22,9 @@ pub enum Request {
         cwd: Option<String>,
         cols: u16,
         rows: u16,
+        /// Extra environment for the shell (profile environment).
+        #[serde(default)]
+        env: std::collections::HashMap<String, String>,
     },
     /// Reattach: reply with the buffered output, then stream live output.
     Attach { term_id: u64 },

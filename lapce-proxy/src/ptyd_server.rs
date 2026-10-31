@@ -75,6 +75,7 @@ fn spawn_real(request: &Request, core_rpc: &CoreRpcHandler) -> Result<Box<dyn Pt
         cwd,
         cols,
         rows,
+        env,
     } = request
     else {
         return Err("not a spawn request".to_string());
@@ -84,7 +85,7 @@ fn spawn_real(request: &Request, core_rpc: &CoreRpcHandler) -> Result<Box<dyn Pt
         command: (!program.is_empty()).then(|| program.clone()),
         arguments: (!program.is_empty()).then(|| args.clone()),
         workdir: cwd.as_ref().and_then(|cwd| url::Url::from_file_path(cwd).ok()),
-        environment: None,
+        environment: (!env.is_empty()).then(|| env.clone()),
         session_key: None,
     };
     let mut terminal = Terminal::new(
@@ -275,6 +276,9 @@ mod tests {
                 cwd: None,
                 cols: 80,
                 rows: 24,
+                env: [("PTYD_ENV_MARK".to_string(), "env-marker-5".to_string())]
+                    .into_iter()
+                    .collect(),
             },
         )
         .unwrap();
@@ -286,7 +290,11 @@ mod tests {
             &mut first,
             &Request::Write {
                 term_id: 41,
-                data: b"echo daemon-marker-7\r\n".to_vec(),
+                data: if cfg!(windows) {
+                    b"echo daemon-marker-7 %PTYD_ENV_MARK%\r\n".to_vec()
+                } else {
+                    b"echo daemon-marker-7 $PTYD_ENV_MARK\r\n".to_vec()
+                },
             },
         )
         .unwrap();
@@ -306,6 +314,7 @@ mod tests {
             Some(Response::Replay { term_id: 41, data }) => {
                 let text = String::from_utf8_lossy(&data);
                 assert!(text.contains("daemon-marker-7"), "replay was: {text}");
+                assert!(text.contains("daemon-marker-7 env-marker-5"), "env not forwarded: {text}");
             }
             other => panic!("unexpected {other:?}"),
         }
