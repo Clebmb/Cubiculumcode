@@ -449,6 +449,38 @@ impl WindowTabData {
         self.activate_workspace(ids[next]);
     }
 
+    /// Close one workspace and its terminals. A project keeps at least one workspace.
+    pub fn close_workspace(&self, workspace: WorkspaceId) {
+        let (ids, active) = self.workspaces.with_untracked(|set| {
+            let Some(target) = set.get(workspace) else {
+                return (Vec::new(), None);
+            };
+            let project = target.project();
+            (
+                set.for_project(project)
+                    .map(|candidate| candidate.id())
+                    .collect::<Vec<_>>(),
+                set.active_id(),
+            )
+        });
+        if ids.len() < 2 {
+            return;
+        }
+        if active == Some(workspace) {
+            let index = ids.iter().position(|id| *id == workspace).unwrap_or(0);
+            self.activate_workspace(ids[(index + 1) % ids.len()]);
+        }
+        self.layouts.update(|layouts| {
+            layouts.remove(&workspace);
+        });
+        let mut set = self.workspaces.get_untracked();
+        set.close(workspace);
+        self.workspaces.set(set);
+        self.terminals.update(|panels| {
+            panels.remove(workspace);
+        });
+    }
+
     /// Switch to the nth open project (0-based).
     fn switch_project_index(&self, index: usize) {
         let Some(project) = self.projects.with_untracked(|manager| {
@@ -1784,6 +1816,13 @@ impl WindowTabData {
             SwitchProject7 => self.switch_project_index(6),
             SwitchProject8 => self.switch_project_index(7),
             SwitchProject9 => self.switch_project_index(8),
+            CloseWorkspace => {
+                if let Some(workspace) =
+                    self.workspaces.with_untracked(|set| set.active_id())
+                {
+                    self.close_workspace(workspace);
+                }
+            }
             NextWorkspace => self.cycle_workspace(true),
             PreviousWorkspace => self.cycle_workspace(false),
             ResetLayout => {

@@ -2292,6 +2292,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
         |row| row.key,
         move |row| {
             let tab = panel_tab.clone();
+            let menu_tab = tab.clone();
             let RailRow {
                 name,
                 heading,
@@ -2315,6 +2316,19 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 .on_click_stop(move |_| match workspace {
                     Some(workspace_id) => tab.activate_workspace(workspace_id),
                     None => tab.activate_project_workspace(project),
+                })
+                .on_secondary_click_stop(move |_| {
+                    let Some(workspace_id) = workspace else {
+                        return;
+                    };
+                    let menu_tab = menu_tab.clone();
+                    let mut menu = Menu::new("");
+                    menu = menu.entry(
+                        MenuItem::new("Close Workspace").action(move || {
+                            menu_tab.close_workspace(workspace_id);
+                        }),
+                    );
+                    show_context_menu(menu, None);
                 })
         },
     )

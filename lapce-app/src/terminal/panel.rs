@@ -84,6 +84,12 @@ impl TerminalPanels {
         self.by_workspace.get(&workspace)
     }
 
+    /// Drop a workspace's panel and its terminals. Explicit close is the only caller;
+    /// switching must never remove a panel, or the terminal view would be rebuilt.
+    pub fn remove(&mut self, workspace: WorkspaceId) -> Option<TerminalPanelData> {
+        self.by_workspace.shift_remove(&workspace)
+    }
+
     /// Panels in creation order, so the view list is stable across renders.
     pub fn iter(&self) -> impl Iterator<Item = (WorkspaceId, &TerminalPanelData)> {
         self.by_workspace.iter().map(|(id, panel)| (*id, panel))
