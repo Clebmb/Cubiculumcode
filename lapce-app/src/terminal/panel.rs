@@ -650,6 +650,14 @@ impl TerminalPanelData {
 
     pub fn set_title(&self, term_id: &TermId, title: &str) {
         if let Some(t) = self.get_terminal(term_id) {
+            // A shell that only reports its own executable path (Windows shells do) says
+            // nothing useful, so it must not lock out the working-directory title.
+            if is_shell_executable_title(title) {
+                if t.current_dir.get_untracked().is_none() {
+                    t.title.set(title.to_string());
+                }
+                return;
+            }
             t.title.set(title.to_string());
             t.title_from_shell.set(true);
         }
@@ -1384,6 +1392,11 @@ mod tests {
     }
 }
 
+/// A title that is just a shell executable path, such as `C:\WINDOWS\...\powershell.exe`.
+fn is_shell_executable_title(title: &str) -> bool {
+    title.trim().to_ascii_lowercase().ends_with(".exe")
+}
+
 /// Commands that act on the terminal from the window tab and so need their key chord
 /// kept away from the PTY.
 fn is_terminal_command(command: &str) -> bool {
@@ -1393,6 +1406,15 @@ fn is_terminal_command(command: &str) -> bool {
 #[cfg(test)]
 mod key_routing_tests {
     use super::is_terminal_command;
+
+    #[test]
+    fn executable_path_titles_do_not_count_as_shell_titles() {
+        use super::is_shell_executable_title;
+        assert!(is_shell_executable_title(r"C:\WINDOWS\System32\WindowsPowerShell1.0\powershell.exe"));
+        assert!(is_shell_executable_title("pwsh.exe "));
+        assert!(!is_shell_executable_title("cargo test"));
+        assert!(!is_shell_executable_title("vim notes.md"));
+    }
 
     #[test]
     fn only_terminal_scoped_commands_keep_their_chord() {
