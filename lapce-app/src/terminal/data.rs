@@ -232,13 +232,7 @@ impl KeyPressFocus for TerminalData {
                         }
                     }
                     if let Some(s) = clipboard.get_string() {
-                        if check_bracketed_paste {
-                            self.receive_char("\x1b[200~");
-                            self.receive_char(&s.replace('\x1b', ""));
-                            self.receive_char("\x1b[201~");
-                        } else {
-                            self.receive_char(&s);
-                        }
+                        self.receive_char(&paste_payload(&s, check_bracketed_paste));
                     }
                 }
                 _ => return CommandExecuted::No,
@@ -907,6 +901,17 @@ fn search_start(
     }
 }
 
+/// Wrap clipboard text for a PTY that enabled bracketed paste, removing embedded ESC
+/// bytes so the text cannot terminate the paste. A PTY without the mode receives the
+/// clipboard unchanged.
+fn paste_payload(text: &str, bracketed: bool) -> String {
+    if bracketed {
+        format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
+    } else {
+        text.to_string()
+    }
+}
+
 /// [`RunDebugConfig`] with expanded out program/arguments/etc. Used for creating the terminal.
 #[derive(Debug, Clone)]
 pub struct ExpandedRunDebug {
@@ -1080,5 +1085,14 @@ mod tests {
             Column(80),
         );
         assert_eq!((wrapped.line.0, wrapped.column.0), (9, 80));
+    }
+
+    #[test]
+    fn bracketed_paste_wraps_and_removes_embedded_escapes() {
+        assert_eq!(paste_payload("plain\nlines", false), "plain\nlines");
+        assert_eq!(
+            paste_payload("safe\x1b[31mtext", true),
+            "\x1b[200~safe[31mtext\x1b[201~"
+        );
     }
 }
