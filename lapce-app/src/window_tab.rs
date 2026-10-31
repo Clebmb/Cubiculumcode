@@ -1272,6 +1272,21 @@ impl WindowTabData {
                 data.panel.styles.track();
                 data.panel.size.track();
                 data.main_split.splits.track();
+                data.terminals.with(|panels| {
+                    for (_, panel) in panels.iter() {
+                        panel.tab_info.with(|info| {
+                            for (_, tab) in &info.tabs {
+                                tab.terminals.with(|terminals| {
+                                    for (_, terminal) in terminals {
+                                        terminal.current_dir.track();
+                                        terminal.title.track();
+                                        terminal.title_from_shell.track();
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
 
                 let data = data.clone();
                 let db = db.clone();
