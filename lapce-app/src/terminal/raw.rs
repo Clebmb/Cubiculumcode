@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::mpsc::Sender};
 use alacritty_terminal::{
     Term,
     event::EventListener,
-    grid::Dimensions,
+    grid::{Dimensions, Scroll},
     index::{Column, Direction, Line, Point},
     term::{
         cell::{Flags, LineLength},
@@ -135,6 +135,15 @@ impl RawTerminal {
     /// A bounded plain-text tail of the visible grid and scrollback, newest lines
     /// last. Control characters are dropped so replaying the text cannot execute
     /// terminal escape sequences.
+    /// Draw pre-recorded plain text into the grid. Call before the PTY starts so the
+    /// saved tail stays above the new shell's first prompt.
+    pub fn feed_text(&mut self, text: &str) {
+        for byte in text.as_bytes() {
+            self.parser.advance(&mut self.term, *byte);
+        }
+        self.term.scroll_display(Scroll::Bottom);
+    }
+
     pub fn scrollback_text(&self, max_lines: usize) -> String {
         const MAX_SCROLLBACK_BYTES: usize = 16 * 1024;
         let grid = self.term.grid();
@@ -450,6 +459,15 @@ mod tests {
             }
         }
         assert_eq!(events, vec![OscEvent::CommandFinished]);
+    }
+
+    #[test]
+    fn feed_text_stays_before_new_output() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut raw = RawTerminal::new(TermId::next(), ProxyRpcHandler::new(), tx);
+        raw.feed_text("old output\r\n");
+        raw.update_content(b"new output\r\n".to_vec());
+        assert_eq!(raw.scrollback_text(10), "old output\r\nnew output");
     }
 
     #[test]

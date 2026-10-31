@@ -34,6 +34,29 @@ impl TerminalTabData {
         TerminalTabData::new_run_debug(workspace, None, profile, common)
     }
 
+    pub fn new_restored(
+        workspace: Arc<LapceWorkspace>,
+        profile: Option<TerminalProfile>,
+        common: Rc<CommonData>,
+        scrollback: &str,
+    ) -> Self {
+        let cx = common.scope.create_child();
+        let terminal_data =
+            TerminalData::new_restored(cx, workspace, profile, common, scrollback);
+        let terminals = im::vector![(cx.create_rw_signal(0), terminal_data)];
+        let terminals = cx.create_rw_signal(terminals);
+        let active = cx.create_rw_signal(0);
+        let split_axis = cx.create_rw_signal(SplitAxis::default());
+        let terminal_tab_id = TerminalTabId::next();
+        Self {
+            scope: cx,
+            terminal_tab_id,
+            active,
+            terminals,
+            split_axis,
+        }
+    }
+
     /// Create the information for a terminal tab, which can contain multiple terminals.  
     pub fn new_run_debug(
         workspace: Arc<LapceWorkspace>,

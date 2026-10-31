@@ -441,20 +441,22 @@ impl TerminalPanelData {
             let Some(first) = snapshot.panes.first() else {
                 continue;
             };
-            let tab = TerminalTabData::new(
+            let tab = TerminalTabData::new_restored(
                 workspace.clone(),
                 pane_profile(first, fallback.clone()),
                 self.common.clone(),
+                &first.scrollback,
             );
             if let Some(terminal) = tab.active_terminal(false) {
                 apply_pane(&terminal, first);
             }
             for pane in snapshot.panes.iter().skip(1) {
-                let terminal = TerminalData::new(
+                let terminal = TerminalData::new_restored(
                     tab.scope,
                     workspace.clone(),
                     pane_profile(pane, fallback.clone()),
                     self.common.clone(),
+                    &pane.scrollback,
                 );
                 apply_pane(&terminal, pane);
                 let signal = terminal.scope.create_rw_signal(0);
@@ -1275,7 +1277,6 @@ fn apply_pane(terminal: &TerminalData, pane: &TerminalPaneSnapshot) {
         terminal.title.set(pane.title.clone());
     }
     terminal.title_from_shell.set(pane.title_from_shell);
-    terminal.replay_scrollback(&pane.scrollback);
 }
 
 fn profile_with_active_cwd(

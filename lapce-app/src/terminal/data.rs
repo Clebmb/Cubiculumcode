@@ -387,23 +387,6 @@ impl KeyPressFocus for TerminalData {
 }
 
 impl TerminalData {
-    /// Draw a saved plain-text tail into the restored terminal. This is a visual
-    /// replay, not a process reattachment, and it does not feed the PTY.
-    pub fn replay_scrollback(&self, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-        let raw = self.raw.get_untracked();
-        let mut raw = raw.write();
-        let raw = &mut *raw;
-        for byte in text.as_bytes() {
-            raw.parser.advance(&mut raw.term, *byte);
-        }
-        raw.term.scroll_display(Scroll::Bottom);
-    }
-}
-
-impl TerminalData {
     pub fn new(
         cx: Scope,
         workspace: Arc<LapceWorkspace>,
@@ -419,6 +402,35 @@ impl TerminalData {
         run_debug: Option<RunDebugProcess>,
         profile: Option<TerminalProfile>,
         common: Rc<CommonData>,
+    ) -> Self {
+        Self::new_run_debug_with_scrollback(cx, workspace, run_debug, profile, common, None)
+    }
+
+    /// Create a restored shell with its saved text already in the grid.
+    pub fn new_restored(
+        cx: Scope,
+        workspace: Arc<LapceWorkspace>,
+        profile: Option<TerminalProfile>,
+        common: Rc<CommonData>,
+        scrollback: &str,
+    ) -> Self {
+        Self::new_run_debug_with_scrollback(
+            cx,
+            workspace,
+            None,
+            profile,
+            common,
+            Some(scrollback),
+        )
+    }
+
+    fn new_run_debug_with_scrollback(
+        cx: Scope,
+        workspace: Arc<LapceWorkspace>,
+        run_debug: Option<RunDebugProcess>,
+        profile: Option<TerminalProfile>,
+        common: Rc<CommonData>,
+        scrollback: Option<&str>,
     ) -> Self {
         let cx = cx.create_child();
         let term_id = TermId::next();
@@ -444,6 +456,7 @@ impl TerminalData {
             profile,
             common.clone(),
             launch_error,
+            scrollback,
         );
 
         let run_debug = cx.create_rw_signal(run_debug);
@@ -487,6 +500,7 @@ impl TerminalData {
         profile: Option<TerminalProfile>,
         common: Rc<CommonData>,
         launch_error: RwSignal<Option<String>>,
+        scrollback: Option<&str>,
     ) -> Arc<RwLock<RawTerminal>> {
         // A terminal belongs to the project that was active when it was created.
         // Until a project has its own proxy this resolves to the window's proxy.
@@ -501,6 +515,12 @@ impl TerminalData {
             proxy.clone(),
             common.term_notification_tx.clone(),
         )));
+
+        if let Some(scrollback) = scrollback {
+            if !scrollback.is_empty() {
+                raw.write().feed_text(scrollback);
+            }
+        }
 
         let mut profile = profile.unwrap_or_default();
 
@@ -860,6 +880,7 @@ impl TerminalData {
             None,
             self.common.clone(),
             self.launch_error,
+            None,
         );
 
         self.raw.set(raw);
