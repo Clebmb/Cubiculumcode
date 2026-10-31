@@ -2318,16 +2318,20 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     None => tab.activate_project_workspace(project),
                 })
                 .on_secondary_click_stop(move |_| {
-                    let Some(workspace_id) = workspace else {
-                        return;
-                    };
                     let menu_tab = menu_tab.clone();
                     let mut menu = Menu::new("");
-                    menu = menu.entry(
-                        MenuItem::new("Close Workspace").action(move || {
-                            menu_tab.close_workspace(workspace_id);
-                        }),
-                    );
+                    menu = match workspace {
+                        Some(workspace_id) => menu.entry(
+                            MenuItem::new("Close Workspace").action(move || {
+                                menu_tab.close_workspace(workspace_id);
+                            }),
+                        ),
+                        None => menu.entry(
+                            MenuItem::new("Close Project").action(move || {
+                                menu_tab.close_project(project);
+                            }),
+                        ),
+                    };
                     show_context_menu(menu, None);
                 })
         },

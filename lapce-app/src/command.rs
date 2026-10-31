@@ -435,6 +435,10 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "reset_layout")]
     ResetLayout,
 
+    #[strum(message = "Close Project")]
+    #[strum(serialize = "close_project")]
+    CloseProject,
+
     #[strum(message = "Close Workspace")]
     #[strum(serialize = "close_workspace")]
     CloseWorkspace,

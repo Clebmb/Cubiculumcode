@@ -481,6 +481,64 @@ impl WindowTabData {
         });
     }
 
+    /// Close a project and every workspace in it.
+    ///
+    /// The last project is kept. Terminals in the project are disposed with their
+    /// panels, while other projects keep running; a workspace outside the project is
+    /// activated first when the closing project is the active one.
+    pub fn close_project(&self, project: ProjectId) {
+        let ids = self.workspaces.with_untracked(|set| {
+            set.for_project(project)
+                .map(|workspace| workspace.id())
+                .collect::<Vec<_>>()
+        });
+        let project_count = self
+            .projects
+            .with_untracked(|manager| manager.projects().len());
+        if project_count < 2 {
+            return;
+        }
+
+        let is_active = self
+            .projects
+            .with_untracked(|manager| manager.active_id())
+            == Some(project);
+        if is_active {
+            let fallback = self.projects.with_untracked(|manager| {
+                manager
+                    .projects()
+                    .iter()
+                    .find(|candidate| candidate.id() != project)
+                    .map(|candidate| candidate.id())
+            });
+            if let Some(fallback) = fallback {
+                self.activate_project_workspace(fallback);
+            }
+        }
+
+        self.layouts.update(|layouts| {
+            for id in &ids {
+                layouts.remove(id);
+            }
+        });
+        let mut set = self.workspaces.get_untracked();
+        for id in &ids {
+            set.close(*id);
+        }
+        self.workspaces.set(set);
+        self.terminals.update(|panels| {
+            for id in &ids {
+                panels.remove(*id);
+            }
+        });
+        self.projects.update(|manager| {
+            manager.remove(project);
+        });
+        self.common.proxies.update(|proxies| {
+            proxies.remove(project);
+        });
+    }
+
     /// Switch to the nth open project (0-based).
     fn switch_project_index(&self, index: usize) {
         let Some(project) = self.projects.with_untracked(|manager| {
@@ -1816,6 +1874,13 @@ impl WindowTabData {
             SwitchProject7 => self.switch_project_index(6),
             SwitchProject8 => self.switch_project_index(7),
             SwitchProject9 => self.switch_project_index(8),
+            CloseProject => {
+                if let Some(project) =
+                    self.projects.with_untracked(|manager| manager.active_id())
+                {
+                    self.close_project(project);
+                }
+            }
             CloseWorkspace => {
                 if let Some(workspace) =
                     self.workspaces.with_untracked(|set| set.active_id())
