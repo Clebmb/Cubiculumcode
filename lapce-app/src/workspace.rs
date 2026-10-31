@@ -164,6 +164,10 @@ pub struct ProjectSnapshot {
 pub struct WorkspaceSnapshot {
     pub project: Option<usize>,
     pub name: String,
+    /// The bottom dock spans the stage only (`BottomScope::StageOnly`). Absent in
+    /// older records, which keep the full-width default.
+    #[serde(default)]
+    pub bottom_stage_only: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

@@ -427,6 +427,10 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "toggle_maximized_panel")]
     ToggleMaximizedPanel,
 
+    #[strum(message = "Toggle Bottom Dock Scope")]
+    #[strum(serialize = "toggle_bottom_scope")]
+    ToggleBottomScope,
+
     #[strum(serialize = "hide_panel")]
     HidePanel,
 

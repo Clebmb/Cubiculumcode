@@ -178,7 +178,7 @@ impl std::fmt::Debug for CommonData {
 }
 
 use crate::project::{ProjectId, ProjectManager, ProxyTable, WorkspaceSet};
-use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind};
+use crate::surface::{BottomScope, Dock, Surface, SurfaceId, SurfaceKind};
 
 #[derive(Clone)]
 pub struct WindowTabData {
@@ -698,6 +698,17 @@ impl WindowTabData {
                 .and_then(|index| opened.get(index).copied().flatten())
             {
                 let _ = workspaces.set_active(workspace);
+            }
+            for (snapshot, workspace) in info.workspaces.iter().zip(&opened) {
+                let (true, Some(workspace)) = (snapshot.bottom_stage_only, workspace)
+                else {
+                    continue;
+                };
+                if let Some(workspace) = workspaces.get_mut(*workspace) {
+                    workspace
+                        .docks_mut()
+                        .set_bottom_scope(BottomScope::StageOnly);
+                }
             }
         } else if let Some(path) = workspace.path.as_ref() {
             let project = projects.add(path.clone());
@@ -1484,6 +1495,18 @@ impl WindowTabData {
                     "scale",
                     toml_edit::Value::from(1.0),
                 );
+            }
+
+            ToggleBottomScope => {
+                // State only for now: the bottom dock's width is not laid out from
+                // this value yet, so the choice is saved and restored per workspace.
+                let mut set = self.workspaces.get_untracked();
+                if let Some(workspace) = set.active_id() {
+                    if let Some(workspace) = set.get_mut(workspace) {
+                        workspace.docks_mut().toggle_bottom_scope();
+                    }
+                }
+                self.workspaces.set(set);
             }
 
             ToggleMaximizedPanel => {
@@ -2710,6 +2733,8 @@ impl WindowTabData {
                             .iter()
                             .position(|project| project.id() == workspace.project()),
                         name: workspace.name().to_string(),
+                        bottom_stage_only: workspace.docks().bottom_scope()
+                            == BottomScope::StageOnly,
                     })
                     .collect()
             },
