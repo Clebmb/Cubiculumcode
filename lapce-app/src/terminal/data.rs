@@ -435,6 +435,13 @@ impl TerminalData {
         let cx = cx.create_child();
         let term_id = TermId::next();
 
+        let profile = if run_debug.is_none() {
+            let mut profile = profile.unwrap_or_default();
+            profile.ensure_session_key();
+            Some(profile)
+        } else {
+            profile
+        };
         let restore_profile = if run_debug.is_none() {
             profile.clone()
         } else {

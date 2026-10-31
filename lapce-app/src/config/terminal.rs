@@ -123,6 +123,7 @@ impl TerminalConfig {
             arguments: profile.arguments,
             workdir,
             environment: profile.environment,
+            session_key: None,
         })
     }
 }

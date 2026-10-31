@@ -59,6 +59,9 @@ pub struct Dispatcher {
     catalog_rpc: PluginCatalogRpcHandler,
     buffers: HashMap<PathBuf, Buffer>,
     terminals: HashMap<TermId, TerminalSender>,
+    /// Terminal daemon, when `PENTACODE_PTYD=1` and it could be reached.
+    ptyd: Option<std::sync::Arc<crate::ptyd_hub::DaemonHub>>,
+    ptyd_tried: bool,
     file_watcher: FileWatcher,
     window_id: usize,
     tab_id: usize,
@@ -183,6 +186,24 @@ impl ProxyHandler for Dispatcher {
                 }
             }
             NewTerminal { term_id, profile } => {
+                if profile.session_key.is_some() && crate::ptyd_hub::enabled() {
+                    if !self.ptyd_tried {
+                        self.ptyd_tried = true;
+                        self.ptyd = lapce_core::directory::Directory::proxy_directory()
+                            .and_then(|dir| {
+                                crate::ptyd_hub::DaemonHub::connect_or_start(
+                                    &dir.join("ptyd.json"),
+                                    self.core_rpc.clone(),
+                                )
+                            });
+                    }
+                    if let Some(hub) = &self.ptyd {
+                        if hub.open(term_id, &profile, 50, 10) {
+                            self.core_rpc.terminal_process_id(term_id, None);
+                            return;
+                        }
+                    }
+                }
                 let mut terminal = match Terminal::new(term_id, profile, 50, 10) {
                     Ok(terminal) => terminal,
                     Err(e) => {
@@ -214,6 +235,10 @@ impl ProxyHandler for Dispatcher {
                 });
             }
             TerminalWrite { term_id, content } => {
+                if let Some((hub, key)) = self.daemon_key(term_id) {
+                    hub.write(key, content.into_bytes());
+                    return;
+                }
                 if let Some(tx) = self.terminals.get(&term_id) {
                     tx.send(Msg::Input(content.into_bytes().into()));
                 }
@@ -223,6 +248,10 @@ impl ProxyHandler for Dispatcher {
                 width,
                 height,
             } => {
+                if let Some((hub, key)) = self.daemon_key(term_id) {
+                    hub.resize(key, width as u16, height as u16);
+                    return;
+                }
                 if let Some(tx) = self.terminals.get(&term_id) {
                     let size = WindowSize {
                         num_lines: height as u16,
@@ -235,6 +264,10 @@ impl ProxyHandler for Dispatcher {
                 }
             }
             TerminalClose { term_id } => {
+                if let Some((hub, key)) = self.daemon_key(term_id) {
+                    hub.close(key);
+                    return;
+                }
                 if let Some(tx) = self.terminals.remove(&term_id) {
                     tx.send(Msg::Shutdown);
                 }
@@ -1242,6 +1275,15 @@ impl ProxyHandler for Dispatcher {
 }
 
 impl Dispatcher {
+    fn daemon_key(
+        &self,
+        term_id: TermId,
+    ) -> Option<(std::sync::Arc<crate::ptyd_hub::DaemonHub>, u64)> {
+        let hub = self.ptyd.as_ref()?;
+        let key = hub.owns(term_id)?;
+        Some((hub.clone(), key))
+    }
+
     pub fn new(core_rpc: CoreRpcHandler, proxy_rpc: ProxyRpcHandler) -> Self {
         let plugin_rpc =
             PluginCatalogRpcHandler::new(core_rpc.clone(), proxy_rpc.clone());
@@ -1255,6 +1297,8 @@ impl Dispatcher {
             catalog_rpc: plugin_rpc,
             buffers: HashMap::new(),
             terminals: HashMap::new(),
+            ptyd: None,
+            ptyd_tried: false,
             file_watcher,
             window_id: 1,
             tab_id: 1,

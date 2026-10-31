@@ -30,6 +30,9 @@ use crate::{
 
 type ConnId = u64;
 
+/// The daemon exits after this long with no live terminal and no client.
+const IDLE_EXIT: std::time::Duration = std::time::Duration::from_secs(60);
+
 enum Event {
     Frame(ConnId, Request),
     Closed(ConnId),
@@ -78,10 +81,11 @@ fn spawn_real(request: &Request, core_rpc: &CoreRpcHandler) -> Result<Box<dyn Pt
     };
     let profile = TerminalProfile {
         name: program.clone(),
-        command: Some(program.clone()),
-        arguments: Some(args.clone()),
+        command: (!program.is_empty()).then(|| program.clone()),
+        arguments: (!program.is_empty()).then(|| args.clone()),
         workdir: cwd.as_ref().and_then(|cwd| url::Url::from_file_path(cwd).ok()),
         environment: None,
+        session_key: None,
     };
     let mut terminal = Terminal::new(
         TermId(*term_id),
@@ -123,8 +127,19 @@ pub fn serve(listener: TcpListener, token: String) {
 
     let mut writers: HashMap<ConnId, TcpStream> = HashMap::new();
     let mut attached: HashMap<u64, Vec<ConnId>> = HashMap::new();
+    let mut idle_since: Option<std::time::Instant> = None;
     loop {
         select! {
+            default(std::time::Duration::from_secs(5)) => {
+                if registry.idle() && writers.is_empty() {
+                    let since = *idle_since.get_or_insert_with(std::time::Instant::now);
+                    if since.elapsed() > IDLE_EXIT {
+                        return;
+                    }
+                } else {
+                    idle_since = None;
+                }
+            }
             recv(event_rx) -> event => {
                 let Ok(event) = event else { return };
                 match event {

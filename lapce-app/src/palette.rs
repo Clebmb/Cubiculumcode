@@ -1178,6 +1178,7 @@ impl PaletteData {
                         arguments: profile.arguments,
                         workdir: uri,
                         environment: profile.environment,
+                        session_key: None,
                     },
                 },
                 filter_text: name.to_owned(),
