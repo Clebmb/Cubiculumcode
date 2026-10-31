@@ -52,6 +52,8 @@ pub struct TerminalData {
     pub run_debug: RwSignal<Option<RunDebugProcess>>,
     /// Running/waiting state for the terminal tab dot.
     pub status: RwSignal<TerminalStatus>,
+    /// Query and end point of the last scrollback match, so Enter advances.
+    pub search_anchor: RwSignal<Option<(String, Point)>>,
     pub common: Rc<CommonData>,
 }
 
@@ -356,6 +358,7 @@ impl TerminalData {
         let visual_mode = cx.create_rw_signal(VisualMode::Normal);
         let raw = cx.create_rw_signal(raw);
         let status = cx.create_rw_signal(TerminalStatus::Idle);
+        let search_anchor = cx.create_rw_signal(None);
 
         Self {
             scope: cx,
@@ -364,6 +367,7 @@ impl TerminalData {
             raw,
             title,
             status,
+            search_anchor,
             run_debug,
             mode,
             visual_mode,
@@ -791,7 +795,20 @@ impl TerminalData {
         let raw = self.raw.get_untracked();
         let mut raw = raw.write();
         let term = &mut raw.term;
-        let start = Point::new(term.topmost_line(), Column(0));
+        let start = match self.search_anchor.get_untracked() {
+            Some((cached, mut point)) if cached == query => {
+                if point.column.0 < term.last_column().0 {
+                    point.column.0 += 1;
+                } else if point.line.0 < term.bottommost_line() {
+                    point.column.0 = 0;
+                    point.line.0 += 1;
+                } else {
+                    point = Point::new(term.topmost_line(), Column(0));
+                }
+                point
+            }
+            _ => Point::new(term.topmost_line(), Column(0)),
+        };
         let Some(found) = term.search_next(
             &mut regex,
             start,
@@ -799,8 +816,11 @@ impl TerminalData {
             Side::Left,
             None,
         ) else {
+            self.search_anchor.set(None);
             return false;
         };
+        self.search_anchor
+            .set(Some((query.to_string(), *found.end())));
         term.scroll_to_point(*found.start());
         let mut selection = Selection::new(SelectionType::Simple, *found.start(), Side::Left);
         selection.update(*found.end(), Side::Right);

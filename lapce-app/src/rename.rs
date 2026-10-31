@@ -214,7 +214,6 @@ impl RenameData {
         if !new_name.is_empty() {
             if let Some(on_search) = self.on_search.get_untracked() {
                 on_search(new_name.to_string());
-                self.cancel();
                 return;
             }
             if let Some(project) = self.project.get_untracked() {
