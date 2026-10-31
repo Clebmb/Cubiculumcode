@@ -4,7 +4,7 @@ use floem::peniko::Color;
 use serde::{Deserialize, Serialize};
 use structdesc::FieldNames;
 
-#[derive(FieldNames, Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(FieldNames, Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct TerminalConfig {
     #[field_names(
@@ -22,6 +22,11 @@ pub struct TerminalConfig {
     #[serde(default)]
     #[field_names(desc = "Copy the terminal selection when it is made.")]
     pub copy_on_select: bool,
+    #[serde(default = "default_true")]
+    #[field_names(
+        desc = "Restore saved terminal scrollback after relaunch. Set false to avoid persisting terminal output, which may contain secrets."
+    )]
+    pub restore_scrollback: bool,
 
     #[field_names(skip)]
     pub profiles: HashMap<String, TerminalProfile>,
@@ -44,6 +49,25 @@ pub struct TerminalProfile {
     pub workdir: Option<std::path::PathBuf>,
     #[field_names(desc = "Arguments passed to command")]
     pub environment: Option<HashMap<String, String>>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for TerminalConfig {
+    fn default() -> Self {
+        Self {
+            font_family: String::new(),
+            font_size: 0,
+            line_height: 0.0,
+            copy_on_select: false,
+            restore_scrollback: true,
+            profiles: HashMap::new(),
+            default_profile: HashMap::new(),
+            indexed_colors: Arc::new(HashMap::new()),
+        }
+    }
 }
 
 impl TerminalConfig {
@@ -100,5 +124,20 @@ impl TerminalConfig {
             workdir,
             environment: profile.environment,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TerminalConfig;
+
+    #[test]
+    fn scrollback_restore_defaults_on_and_can_be_disabled() {
+        assert!(TerminalConfig::default().restore_scrollback);
+        let config = TerminalConfig {
+            restore_scrollback: false,
+            ..Default::default()
+        };
+        assert!(!config.restore_scrollback);
     }
 }

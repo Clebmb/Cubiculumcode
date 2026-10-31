@@ -390,6 +390,12 @@ impl TerminalPanelData {
     /// Run/debug panes are skipped: their process is produced by a run configuration,
     /// not a shell. Every shell pane in a split is kept, with its active index.
     pub fn snapshot_tabs(&self) -> (Vec<TerminalTabSnapshot>, usize) {
+        let restore_scrollback = self
+            .common
+            .config
+            .get_untracked()
+            .terminal
+            .restore_scrollback;
         self.tab_info.with_untracked(|info| {
             let mut tabs = Vec::new();
             let mut active_tab = 0;
@@ -418,11 +424,15 @@ impl TerminalPanelData {
                                 title_from_shell: terminal
                                     .title_from_shell
                                     .get_untracked(),
-                                scrollback: terminal
-                                    .raw
-                                    .get_untracked()
-                                    .read()
-                                    .scrollback_text(200),
+                                scrollback: if restore_scrollback {
+                                    terminal
+                                        .raw
+                                        .get_untracked()
+                                        .read()
+                                        .scrollback_text(200)
+                                } else {
+                                    String::new()
+                                },
                             });
                         }
                         (panes, active)
@@ -457,27 +467,43 @@ impl TerminalPanelData {
         if snapshots.is_empty() {
             return;
         }
+        let restore_scrollback = self
+            .common
+            .config
+            .get_untracked()
+            .terminal
+            .restore_scrollback;
         let workspace = self.terminal_workspace();
         for snapshot in snapshots {
             let Some(first) = snapshot.panes.first() else {
                 continue;
             };
+            let first_scrollback = if restore_scrollback {
+                first.scrollback.as_str()
+            } else {
+                ""
+            };
             let tab = TerminalTabData::new_restored(
                 workspace.clone(),
                 pane_profile(first, fallback.clone()),
                 self.common.clone(),
-                &first.scrollback,
+                first_scrollback,
             );
             if let Some(terminal) = tab.active_terminal(false) {
                 apply_pane(&terminal, first);
             }
             for pane in snapshot.panes.iter().skip(1) {
+                let pane_scrollback = if restore_scrollback {
+                    pane.scrollback.as_str()
+                } else {
+                    ""
+                };
                 let terminal = TerminalData::new_restored(
                     tab.scope,
                     workspace.clone(),
                     pane_profile(pane, fallback.clone()),
                     self.common.clone(),
-                    &pane.scrollback,
+                    pane_scrollback,
                 );
                 apply_pane(&terminal, pane);
                 let signal = terminal.scope.create_rw_signal(0);
