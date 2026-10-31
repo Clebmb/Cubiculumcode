@@ -158,7 +158,9 @@ pub fn alert_box(alert_data: AlertBoxData) -> impl View {
     })
     .on_event_stop(EventListener::PointerDown, move |_| {})
     .style(move |s| {
+        // Above the workbench layers (editor 1, terminal 2) so the dialog is never clipped.
         s.absolute()
+            .z_index(10)
             .size_pct(100.0, 100.0)
             .items_center()
             .justify_center()
