@@ -408,3 +408,9 @@ command = "next_busy_workspace"
 [[keymaps]]
 key = "ctrl+shift+b"
 command = "toggle_panel_left_visual"
+
+# Terminal search must come after the generic ctrl+f bindings above so it wins.
+[[keymaps]]
+key = "ctrl+f"
+command = "search_terminal"
+when = "terminal_focus"

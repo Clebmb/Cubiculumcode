@@ -278,7 +278,18 @@ impl TerminalPanelData {
             let handle = keypress.key_down(event, &terminal);
             let mode = terminal.get_mode();
 
-            if !handle.handled && mode == Mode::Terminal {
+            // A key bound to an app-level terminal command (such as search) must reach the
+            // window tab's command dispatch, not be sent to the shell as a control byte.
+            let bound_to_terminal_command = match &handle.keymatch {
+                crate::keypress::keymap::KeymapMatch::Full(command) => {
+                    is_terminal_command(command)
+                }
+                crate::keypress::keymap::KeymapMatch::Multiple(commands) => {
+                    commands.iter().any(|command| is_terminal_command(command))
+                }
+                _ => false,
+            };
+            if !handle.handled && mode == Mode::Terminal && !bound_to_terminal_command {
                 if let EventRef::Keyboard(key_event) = event.into() {
                     if terminal.send_keypress(key_event) {
                         return Some(KeyPressHandle {
@@ -1370,5 +1381,23 @@ mod tests {
         profile.workdir = Url::from_file_path(&configured).ok();
         let kept = profile_with_active_cwd(Some(profile), Some(cwd)).unwrap();
         assert_eq!(kept.workdir, Url::from_file_path(configured).ok());
+    }
+}
+
+/// Commands that act on the terminal from the window tab and so need their key chord
+/// kept away from the PTY.
+fn is_terminal_command(command: &str) -> bool {
+    command == "search_terminal"
+}
+
+#[cfg(test)]
+mod key_routing_tests {
+    use super::is_terminal_command;
+
+    #[test]
+    fn only_terminal_scoped_commands_keep_their_chord() {
+        assert!(is_terminal_command("search_terminal"));
+        assert!(!is_terminal_command("search"));
+        assert!(!is_terminal_command("toggle_panel_bottom_visual"));
     }
 }

@@ -3916,6 +3916,7 @@ fn rename(window_tab_data: Rc<WindowTabData>) -> impl View {
     .style(move |s| {
         let origin = window_tab_data.rename_origin();
         s.position(Position::Absolute)
+            .z_index(10)
             .apply_if(!active.get(), |s| s.hide())
             .margin_left(origin.x as f32)
             .margin_top(origin.y as f32)

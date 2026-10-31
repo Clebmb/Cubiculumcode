@@ -303,3 +303,9 @@ command = "palette.workspace_symbol"
 [[keymaps]]
 key = "ctrl+g"
 command = "palette.line"
+
+# Terminal search must come after the generic ctrl+f bindings above so it wins.
+[[keymaps]]
+key = "ctrl+f"
+command = "search_terminal"
+when = "terminal_focus"
