@@ -422,6 +422,8 @@ impl TerminalPanelData {
             tab.terminals.update(|terminals| {
                 terminals.insert(index + 1, (i, terminal_data));
             });
+            tab.active.set(index + 1);
+            self.update_debug_active_term();
         }
     }
 
