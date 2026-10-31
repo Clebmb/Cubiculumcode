@@ -198,6 +198,9 @@ impl Workspace {
 pub struct WorkspaceSet {
     workspaces: Vec<Workspace>,
     active: Option<WorkspaceId>,
+    /// The workspace each project was last on, so a project can be re-entered where
+    /// the user left it instead of always landing on its first workspace.
+    last_active: HashMap<ProjectId, WorkspaceId>,
 }
 
 impl WorkspaceSet {
@@ -249,6 +252,7 @@ impl WorkspaceSet {
         });
         if self.active.is_none() {
             self.active = Some(id);
+            self.last_active.insert(project, id);
         }
         id
     }
@@ -262,16 +266,30 @@ impl WorkspaceSet {
         if self.active == Some(id) {
             self.active = None;
         }
+        self.last_active
+            .retain(|_, workspace| *workspace != id);
         Some(removed)
     }
 
     pub fn set_active(&mut self, id: WorkspaceId) -> bool {
-        if self.get(id).is_some() {
-            self.active = Some(id);
-            true
-        } else {
-            false
+        let Some(project) = self.get(id).map(|workspace| workspace.project) else {
+            return false;
+        };
+        self.active = Some(id);
+        self.last_active.insert(project, id);
+        true
+    }
+
+    /// The workspace a project was last on, falling back to its first one.
+    pub fn last_for_project(&self, project: ProjectId) -> Option<&Workspace> {
+        if let Some(workspace) = self
+            .last_active
+            .get(&project)
+            .and_then(|id| self.get(*id))
+        {
+            return Some(workspace);
         }
+        self.for_project(project).next()
     }
 
     pub fn for_project(

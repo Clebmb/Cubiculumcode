@@ -2245,8 +2245,8 @@ struct RailRow {
 /// Leftmost rail: each project as a heading with its workspaces beneath it.
 ///
 /// Clicking a workspace switches the active project and workspace in place; the window
-/// tab, its proxy and every running terminal are untouched. Project headings are labels,
-/// not targets — a project only becomes active through one of its workspaces.
+/// tab, its proxy and every running terminal are untouched. A project heading enters the
+/// project at its remembered workspace, or selects the project when it has none yet.
 /// The left sidebar's Projects tab: workspaces grouped under their project.
 pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let projects = window_tab_data.projects;
@@ -2296,6 +2296,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 name,
                 heading,
                 active,
+                project,
                 workspace,
                 ..
             } = row;
@@ -2311,11 +2312,9 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                             s.background(config.color(LapceColor::PANEL_BACKGROUND))
                         })
                 })
-                .on_click_stop(move |_| {
-                    let Some(workspace_id) = workspace else {
-                        return;
-                    };
-                    tab.activate_workspace(workspace_id);
+                .on_click_stop(move |_| match workspace {
+                    Some(workspace_id) => tab.activate_workspace(workspace_id),
+                    None => tab.activate_project_workspace(project),
                 })
         },
     )

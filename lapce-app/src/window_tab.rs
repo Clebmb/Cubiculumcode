@@ -422,7 +422,7 @@ impl WindowTabData {
         }
     }
 
-    /// Switch to the nth open project (0-based), preferring its first workspace.
+    /// Switch to the nth open project (0-based).
     fn switch_project_index(&self, index: usize) {
         let Some(project) = self.projects.with_untracked(|manager| {
             manager
@@ -432,9 +432,13 @@ impl WindowTabData {
         }) else {
             return;
         };
+        self.activate_project_workspace(project);
+    }
+
+    /// Enter a project at its remembered workspace, or as an empty project.
+    pub(crate) fn activate_project_workspace(&self, project: ProjectId) {
         let target = self.workspaces.with_untracked(|set| {
-            set.for_project(project)
-                .next()
+            set.last_for_project(project)
                 .map(|workspace| workspace.id())
         });
         match target {
