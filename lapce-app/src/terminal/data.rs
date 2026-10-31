@@ -63,6 +63,31 @@ pub enum TerminalStatus {
     Idle,
     Running,
     Waiting,
+    /// A run/debug process finished successfully.
+    Done,
+    /// A process ended with a non-zero code, or without reporting one.
+    Exited,
+}
+
+impl TerminalStatus {
+    /// Short text for the tab pill. The text itself is the accessible label;
+    /// colour is only a second cue.
+    pub fn label(self) -> &'static str {
+        match self {
+            TerminalStatus::Idle => "",
+            TerminalStatus::Running => "running",
+            TerminalStatus::Waiting => "waiting",
+            TerminalStatus::Done => "done",
+            TerminalStatus::Exited => "exited",
+        }
+    }
+
+    pub fn from_exit_code(exit_code: Option<i32>) -> Self {
+        match exit_code {
+            Some(0) => TerminalStatus::Done,
+            _ => TerminalStatus::Exited,
+        }
+    }
 }
 
 impl KeyPressFocus for TerminalData {
@@ -761,6 +786,7 @@ impl TerminalData {
 
         self.raw.set(raw);
         self.run_debug.set(run_debug);
+        self.status.set(TerminalStatus::Running);
 
         let term_size = TermSize::new(width, height);
         self.raw.get_untracked().write().term.resize(term_size);
@@ -928,5 +954,22 @@ impl ExpandedRunDebug {
         }
 
         Url::from_file_path(PathBuf::from(path)).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_pill_labels_and_exit_codes() {
+        assert_eq!(TerminalStatus::Idle.label(), "");
+        assert_eq!(TerminalStatus::Running.label(), "running");
+        assert_eq!(TerminalStatus::Waiting.label(), "waiting");
+        assert_eq!(TerminalStatus::Done.label(), "done");
+        assert_eq!(TerminalStatus::Exited.label(), "exited");
+        assert_eq!(TerminalStatus::from_exit_code(Some(0)), TerminalStatus::Done);
+        assert_eq!(TerminalStatus::from_exit_code(Some(1)), TerminalStatus::Exited);
+        assert_eq!(TerminalStatus::from_exit_code(None), TerminalStatus::Exited);
     }
 }

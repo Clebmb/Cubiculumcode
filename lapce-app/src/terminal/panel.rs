@@ -15,7 +15,10 @@ use lapce_rpc::{
 
 use indexmap::IndexMap;
 
-use super::{data::TerminalData, tab::TerminalTabData};
+use super::{
+    data::{TerminalData, TerminalStatus},
+    tab::TerminalTabData,
+};
 use crate::{
     debug::{
         DapData, DapVariable, RunDebugConfigs, RunDebugData, RunDebugMode,
@@ -485,6 +488,7 @@ impl TerminalPanelData {
 
     pub fn terminal_stopped(&self, term_id: &TermId, exit_code: Option<i32>) {
         if let Some(terminal) = self.get_terminal(term_id) {
+            terminal.status.set(TerminalStatus::from_exit_code(exit_code));
             if terminal.run_debug.with_untracked(|r| r.is_some()) {
                 let was_prelaunch = terminal
                     .run_debug

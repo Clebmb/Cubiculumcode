@@ -215,23 +215,28 @@ fn terminal_tab_header(
                                     .text_ellipsis()
                                     .selectable(false)
                             }),
-                            label(move || match status.get() {
-                                TerminalStatus::Idle => "",
-                                TerminalStatus::Running | TerminalStatus::Waiting => "●",
-                            })
+                            label(move || status.get().label())
                             .style(move |s| {
                                 let status = status.get();
-                                s.font_size(config.get().ui.font_size() as f32 * 0.65)
+                                let color = match status {
+                                    TerminalStatus::Waiting => config
+                                        .get()
+                                        .color(LapceColor::LAPCE_WARN),
+                                    TerminalStatus::Exited => config
+                                        .get()
+                                        .color(LapceColor::LAPCE_ERROR),
+                                    _ => config
+                                        .get()
+                                        .color(LapceColor::LAPCE_ICON_ACTIVE),
+                                };
+                                s.font_size(config.get().ui.font_size() as f32 * 0.55)
                                     .padding_horiz(4.0)
+                                    .margin_horiz(4.0)
+                                    .border(1.0)
+                                    .border_color(color)
+                                    .border_radius(3.0)
                                     .apply_if(status == TerminalStatus::Idle, |s| s.hide())
-                                    .color(match status {
-                                        TerminalStatus::Waiting => config
-                                            .get()
-                                            .color(LapceColor::LAPCE_WARN),
-                                        _ => config
-                                            .get()
-                                            .color(LapceColor::LAPCE_ICON_ACTIVE),
-                                    })
+                                    .color(color)
                                     .selectable(false)
                             }),
                             clickable_icon(
