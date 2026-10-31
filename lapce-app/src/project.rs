@@ -534,4 +534,48 @@ mod tests {
         assert!(proxies.is_empty());
         assert_eq!(proxies.projects().count(), 0);
     }
+
+    #[test]
+    fn each_project_remembers_its_own_last_workspace() {
+        let (_projects, ids) = projects_with(&["/work/a", "/work/b"]);
+        let mut workspaces = WorkspaceSet::new();
+        let a1 = workspaces.open(ids[0], "a1");
+        let a2 = workspaces.open(ids[0], "a2");
+        let b1 = workspaces.open(ids[1], "b1");
+
+        assert_eq!(workspaces.last_for_project(ids[0]).unwrap().id(), a1);
+        assert!(workspaces.set_active(a2));
+        assert!(workspaces.set_active(b1));
+
+        assert_eq!(workspaces.last_for_project(ids[0]).unwrap().id(), a2);
+        assert_eq!(workspaces.last_for_project(ids[1]).unwrap().id(), b1);
+        assert_eq!(workspaces.active_id(), Some(b1));
+    }
+
+    #[test]
+    fn closing_the_remembered_workspace_falls_back_to_a_sibling() {
+        let (_projects, ids) = projects_with(&["/work/a"]);
+        let mut workspaces = WorkspaceSet::new();
+        let first = workspaces.open(ids[0], "a1");
+        let second = workspaces.open(ids[0], "a2");
+        assert!(workspaces.set_active(second));
+
+        assert!(workspaces.close(second).is_some());
+        assert_eq!(workspaces.last_for_project(ids[0]).unwrap().id(), first);
+        assert_eq!(workspaces.for_project(ids[0]).count(), 1);
+        assert!(!workspaces.remember(second));
+    }
+
+    #[test]
+    fn remembering_a_workspace_does_not_move_focus() {
+        let (_projects, ids) = projects_with(&["/work/a"]);
+        let mut workspaces = WorkspaceSet::new();
+        let first = workspaces.open(ids[0], "a1");
+        let second = workspaces.open(ids[0], "a2");
+        assert!(workspaces.set_active(first));
+
+        assert!(workspaces.remember(second));
+        assert_eq!(workspaces.active_id(), Some(first));
+        assert_eq!(workspaces.last_for_project(ids[0]).unwrap().id(), second);
+    }
 }
