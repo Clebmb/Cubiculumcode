@@ -20,6 +20,7 @@ pub enum TermNotification {
     PromptMark { term_id: TermId, offset: i64 },
     CommandStarted { term_id: TermId },
     CommandFinished { term_id: TermId },
+    CommandLine { term_id: TermId, command: String },
     RequestPaint,
     Activity { term_id: TermId },
     Bell { term_id: TermId },

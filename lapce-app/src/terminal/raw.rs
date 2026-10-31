@@ -119,6 +119,10 @@ impl RawTerminal {
                     OscEvent::CommandFinished => TermNotification::CommandFinished {
                         term_id: self.term_id,
                     },
+                    OscEvent::CommandLine(command) => TermNotification::CommandLine {
+                        term_id: self.term_id,
+                        command,
+                    },
                 };
                 if let Err(err) = self.term_notification_tx.send(notification) {
                     tracing::error!("{:?}", err);
@@ -209,6 +213,7 @@ enum OscEvent {
     PromptStart,
     CommandStarted,
     CommandFinished,
+    CommandLine(String),
 }
 
 impl OscScanner {
@@ -270,6 +275,12 @@ impl OscScanner {
                 _ => None,
             };
         }
+        if let Some(rest) = text.strip_prefix("633;E;") {
+            let command = rest.trim();
+            if !command.is_empty() {
+                return Some(OscEvent::CommandLine(command.to_string()));
+            }
+        }
         None
     }
 }
@@ -320,6 +331,14 @@ mod tests {
 
         let st = format!("\x1b]7;{url}\x1b\\");
         assert_eq!(scan_osc(st.as_bytes()), Some(OscEvent::Cwd(path)));
+    }
+
+    #[test]
+    fn osc633_reports_the_command_line() {
+        assert_eq!(
+            scan_osc(b"]633;E;cargo test"),
+            Some(OscEvent::CommandLine("cargo test".to_string()))
+        );
     }
 
     #[test]

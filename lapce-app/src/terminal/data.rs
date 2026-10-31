@@ -62,6 +62,8 @@ pub struct TerminalData {
     pub current_dir: RwSignal<Option<PathBuf>>,
     /// A command reported by shell integration (OSC 133) is still running.
     pub command_running: RwSignal<bool>,
+    /// The command line last reported by OSC 633 shell integration.
+    pub last_command: RwSignal<Option<String>>,
     /// OSC 133 prompt starts, as `line - topmost` offsets so scrolling does not stale them.
     pub prompt_marks: RwSignal<Vec<i64>>,
     /// Whether the shell has supplied a title; until then the cwd is the tab title.
@@ -435,6 +437,7 @@ impl TerminalData {
         let search_anchor = cx.create_rw_signal(None);
         let current_dir = cx.create_rw_signal(None);
         let command_running = cx.create_rw_signal(false);
+        let last_command = cx.create_rw_signal(None);
         let prompt_marks = cx.create_rw_signal(Vec::new());
         let title_from_shell = cx.create_rw_signal(false);
 
@@ -449,6 +452,7 @@ impl TerminalData {
             search_anchor,
             current_dir,
             command_running,
+            last_command,
             prompt_marks,
             title_from_shell,
             run_debug,
@@ -876,6 +880,29 @@ impl TerminalData {
                     .with_untracked(|run_debug| run_debug.is_some()))
     }
 
+    pub fn set_command_line(&self, command: String) {
+        self.last_command.set(Some(command));
+    }
+
+    pub fn set_command_running(&self, running: bool) {
+        self.command_running.set(running);
+        if self.title_from_shell.get_untracked() {
+            return;
+        }
+        if running {
+            if let Some(title) = self
+                .last_command
+                .get_untracked()
+                .as_deref()
+                .and_then(command_title)
+            {
+                self.title.set(title);
+            }
+        } else if let Some(cwd) = self.current_dir.get_untracked() {
+            self.title.set(title_for_cwd(&cwd));
+        }
+    }
+
     pub fn set_cwd(&self, cwd: PathBuf) {
         if !self.title_from_shell.get_untracked() {
             self.title.set(title_for_cwd(&cwd));
@@ -893,6 +920,9 @@ impl TerminalData {
                 marks.remove(0);
             }
         });
+        if self.command_running.get_untracked() {
+            self.set_command_running(false);
+        }
     }
 
     /// Scroll to the nearest prompt mark above or below the viewport.
@@ -1011,6 +1041,14 @@ fn terminal_workdir(workspace: &LapceWorkspace) -> Option<PathBuf> {
             .or_else(|| std::env::var_os("HOME"))
             .map(PathBuf::from)
     })
+}
+
+fn command_title(command: &str) -> Option<String> {
+    command
+        .split_whitespace()
+        .find(|word| !word.contains('=') && !word.starts_with('-'))
+        .map(|word| word.to_string())
+        .filter(|word| !word.is_empty())
 }
 
 fn title_for_cwd(cwd: &PathBuf) -> String {
@@ -1181,6 +1219,16 @@ mod tests {
             terminal_workdir(&workspace),
             Some(PathBuf::from("C:/src"))
         );
+    }
+
+    #[test]
+    fn command_title_uses_the_program_name() {
+        assert_eq!(command_title("cargo test"), Some("cargo".to_string()));
+        assert_eq!(
+            command_title("RUST_LOG=debug claude --resume"),
+            Some("claude".to_string())
+        );
+        assert_eq!(command_title("   "), None);
     }
 
     #[test]

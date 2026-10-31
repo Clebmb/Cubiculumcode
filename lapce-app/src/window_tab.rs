@@ -1112,6 +1112,11 @@ impl WindowTabData {
                                     panels.set_command_running(term_id, false);
                                 });
                             }
+                            TermNotification::CommandLine { term_id, command } => {
+                                terminals.with_untracked(|panels| {
+                                    panels.set_command_line(term_id, command.clone());
+                                });
+                            }
                             TermNotification::PromptMark { term_id, offset } => {
                                 terminals.with_untracked(|panels| {
                                     panels.set_prompt_mark(term_id, *offset);

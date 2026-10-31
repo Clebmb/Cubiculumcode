@@ -132,6 +132,16 @@ impl TerminalPanels {
         }
     }
 
+    pub fn set_command_line(&self, term_id: &TermId, command: String) {
+        if let Some(workspace) = self.workspace_for_term(term_id) {
+            if let Some(panel) = self.get(workspace) {
+                panel.set_command_line(term_id, command);
+            }
+        } else {
+            self.window.set_command_line(term_id, command);
+        }
+    }
+
     pub fn set_prompt_mark(&self, term_id: &TermId, offset: i64) {
         if let Some(workspace) = self.workspace_for_term(term_id) {
             if let Some(panel) = self.get(workspace) {
@@ -574,7 +584,13 @@ impl TerminalPanelData {
 
     pub fn set_command_running(&self, term_id: &TermId, running: bool) {
         if let Some(t) = self.get_terminal(term_id) {
-            t.command_running.set(running);
+            t.set_command_running(running);
+        }
+    }
+
+    pub fn set_command_line(&self, term_id: &TermId, command: String) {
+        if let Some(t) = self.get_terminal(term_id) {
+            t.set_command_line(command);
         }
     }
 
