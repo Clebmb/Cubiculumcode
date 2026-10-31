@@ -312,6 +312,27 @@ impl TerminalPanelData {
         self.new_tab(profile)
     }
 
+    /// Create the first terminal with plain text already in its grid.
+    ///
+    /// The text is fed before `NewTerminal` reaches the proxy, so the shell starts
+    /// below it rather than overwriting it. The only caller is first-run onboarding.
+    pub fn ensure_tab_with_text(
+        &self,
+        profile: Option<TerminalProfile>,
+        text: &str,
+    ) -> TerminalTabData {
+        if let Some(tab) = self.active_tab(false) {
+            return tab;
+        }
+        let terminal_tab = TerminalTabData::new_restored(
+            self.terminal_workspace(),
+            profile_with_active_cwd(profile, None),
+            self.common.clone(),
+            text,
+        );
+        self.insert_terminal_tab(terminal_tab)
+    }
+
     /// Create a new terminal tab with the given run debug process.  
     /// Errors if expanding out the run debug process failed.
     pub fn new_tab_run_debug(

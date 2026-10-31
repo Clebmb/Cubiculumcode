@@ -186,6 +186,23 @@ use crate::project::{
 };
 use crate::surface::{BottomScope, Dock, Surface, SurfaceId, SurfaceKind};
 
+const FIRST_RUN_WELCOME: &str = "Welcome to Pentacode.
+
+This terminal starts in your home directory.
+Open a folder to start a project; each project keeps its own
+workspaces, terminals, and saved layout.
+";
+
+/// A welcome belongs only to the first, path-less launch. A later launch has
+/// app state even when its workspace has no project root.
+fn first_run_welcome(path_less: bool, app_missing: bool) -> Option<&'static str> {
+    if path_less && app_missing {
+        Some(FIRST_RUN_WELCOME)
+    } else {
+        None
+    }
+}
+
 #[derive(Clone)]
 pub struct WindowTabData {
     pub scope: Scope,
@@ -689,21 +706,21 @@ impl WindowTabData {
     }
 
     /// Give the workspace that is active at launch its terminal, and only that one.
-    pub fn ensure_active_terminal(&self) {
+    pub fn ensure_active_terminal(&self, welcome: Option<&str>) {
         let profile = self
             .common
             .config
             .get_untracked()
             .terminal
             .get_default_profile();
-        match self.workspaces.with_untracked(|set| set.active_id()) {
-            Some(workspace) => {
-                self.ensure_workspace_terminal(workspace)
-                    .ensure_tab(profile);
-            }
-            None => {
-                self.terminal.ensure_tab(profile);
-            }
+        let panel = match self.workspaces.with_untracked(|set| set.active_id()) {
+            Some(workspace) => self.ensure_workspace_terminal(workspace),
+            None => self.terminal.clone(),
+        };
+        if let Some(welcome) = welcome {
+            panel.ensure_tab_with_text(profile, welcome);
+        } else {
+            panel.ensure_tab(profile);
         }
     }
 
@@ -852,6 +869,7 @@ impl WindowTabData {
             }
             info
         };
+        let welcome = first_run_welcome(workspace.path.is_none(), db.get_app().is_err());
 
         let config = LapceConfig::load(
             &workspace,
@@ -1279,7 +1297,7 @@ impl WindowTabData {
             common,
         };
 
-        window_tab_data.ensure_active_terminal();
+        window_tab_data.ensure_active_terminal(welcome);
         window_tab_data.restore_active_layout();
 
         // Persist durable state within 750 ms so a crash does not lose the
@@ -4207,5 +4225,17 @@ fn open_uri(path: &Path) {
         Err(e) => {
             error!("failed to open active file: {path:?}, error: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_run_welcome;
+
+    #[test]
+    fn welcome_only_on_a_pathless_first_launch() {
+        assert!(first_run_welcome(true, true).is_some());
+        assert!(first_run_welcome(false, true).is_none());
+        assert!(first_run_welcome(true, false).is_none());
     }
 }
