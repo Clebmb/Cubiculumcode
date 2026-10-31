@@ -56,6 +56,8 @@ pub struct TerminalData {
     /// Query, start and end of the last scrollback match, so Enter advances in the
     /// chosen direction and Shift+Enter reverses.
     pub search_anchor: RwSignal<Option<(String, Point, Point)>>,
+    /// Working directory last reported by the shell via OSC 7.
+    pub current_dir: RwSignal<Option<PathBuf>>,
     pub common: Rc<CommonData>,
 }
 
@@ -410,6 +412,7 @@ impl TerminalData {
         let raw = cx.create_rw_signal(raw);
         let status = cx.create_rw_signal(TerminalStatus::Idle);
         let search_anchor = cx.create_rw_signal(None);
+        let current_dir = cx.create_rw_signal(None);
 
         Self {
             scope: cx,
@@ -419,6 +422,7 @@ impl TerminalData {
             title,
             status,
             search_anchor,
+            current_dir,
             run_debug,
             mode,
             visual_mode,

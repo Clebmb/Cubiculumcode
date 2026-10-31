@@ -1059,6 +1059,11 @@ impl WindowTabData {
                             TermNotification::RequestPaint => {
                                 view_id.get_untracked().request_paint();
                             }
+                            TermNotification::SetCwd { term_id, cwd } => {
+                                terminals.with_untracked(|panels| {
+                                    panels.set_cwd(term_id, cwd.clone());
+                                });
+                            }
                             TermNotification::Activity { .. }
                             | TermNotification::Bell { .. } => {}
                         }

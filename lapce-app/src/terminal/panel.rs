@@ -13,6 +13,7 @@ use lapce_rpc::{
     terminal::{TermId, TerminalProfile},
 };
 
+use url::Url;
 use indexmap::IndexMap;
 
 use super::{
@@ -104,6 +105,16 @@ impl TerminalPanels {
             .iter()
             .find(|(_, panel)| panel.get_terminal(term_id).is_some())
             .map(|(id, _)| *id)
+    }
+
+    pub fn set_cwd(&self, term_id: &TermId, cwd: PathBuf) {
+        if let Some(workspace) = self.workspace_for_term(term_id) {
+            if let Some(panel) = self.get(workspace) {
+                panel.set_cwd(term_id, cwd);
+            }
+        } else {
+            self.window.set_cwd(term_id, cwd);
+        }
     }
 
     /// The panel for `workspace`, created on first activation.
@@ -372,6 +383,12 @@ impl TerminalPanelData {
         }
     }
 
+    pub fn set_cwd(&self, term_id: &TermId, cwd: PathBuf) {
+        if let Some(t) = self.get_terminal(term_id) {
+            t.current_dir.set(Some(cwd));
+        }
+    }
+
     pub fn get_terminal(&self, term_id: &TermId) -> Option<TerminalData> {
         self.tab_info.with_untracked(|info| {
             for (_, tab) in &info.tabs {
@@ -411,11 +428,22 @@ impl TerminalPanelData {
     }
 
     pub fn split(&self, term_id: TermId, axis: SplitAxis) {
-        if let Some((_, tab, index, _)) = self.get_terminal_in_tab(&term_id) {
+        if let Some((_, tab, index, source)) = self.get_terminal_in_tab(&term_id) {
+            let mut profile = self
+                .common
+                .config
+                .get_untracked()
+                .terminal
+                .get_default_profile();
+            if let Some(profile) = profile.as_mut() {
+                if let Some(cwd) = source.current_dir.get_untracked() {
+                    profile.workdir = Url::from_file_path(cwd).ok();
+                }
+            }
             let terminal_data = TerminalData::new(
                 tab.scope,
                 self.workspace.clone(),
-                None,
+                profile,
                 self.common.clone(),
             );
             let i = terminal_data.scope.create_rw_signal(0);

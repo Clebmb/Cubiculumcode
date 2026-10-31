@@ -1,4 +1,4 @@
-use std::sync::mpsc::Sender;
+use std::{path::PathBuf, sync::mpsc::Sender};
 
 use alacritty_terminal::{
     Term,
@@ -65,6 +65,9 @@ pub struct RawTerminal {
     pub parser: ansi::Processor,
     pub term: Term<EventProxy>,
     pub scroll_delta: f64,
+    term_id: TermId,
+    term_notification_tx: Sender<TermNotification>,
+    osc: OscScanner,
 }
 
 impl RawTerminal {
@@ -80,7 +83,7 @@ impl RawTerminal {
         let event_proxy = EventProxy {
             term_id,
             proxy,
-            term_notification_tx,
+            term_notification_tx: term_notification_tx.clone(),
         };
 
         let size = TermSize::new(50, 30);
@@ -91,11 +94,24 @@ impl RawTerminal {
             parser,
             term,
             scroll_delta: 0.0,
+            term_id,
+            term_notification_tx,
+            osc: OscScanner::default(),
         }
     }
 
     pub fn update_content(&mut self, content: Vec<u8>) {
         for byte in content {
+            if let Some(cwd) = self.osc.feed(byte) {
+                if let Err(err) =
+                    self.term_notification_tx.send(TermNotification::SetCwd {
+                        term_id: self.term_id,
+                        cwd,
+                    })
+                {
+                    tracing::error!("{:?}", err);
+                }
+            }
             self.parser.advance(&mut self.term, byte);
         }
     }
@@ -157,3 +173,98 @@ pub fn visible_regex_match_iter<'a, EventProxy>(
 }
 /// todo:should be improved
 pub const MAX_SEARCH_LINES: usize = 100;
+
+/// Scans the byte stream for OSC 7 (`ESC ] 7 ; file://... ST`), which shells
+/// emit to report their working directory.
+#[derive(Default)]
+struct OscScanner {
+    state: OscState,
+    buffer: Vec<u8>,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum OscState {
+    #[default]
+    Normal,
+    Esc,
+    Osc,
+    OscEsc,
+}
+
+impl OscScanner {
+    fn feed(&mut self, byte: u8) -> Option<PathBuf> {
+        match self.state {
+            OscState::Normal => {
+                if byte == 0x1b {
+                    self.state = OscState::Esc;
+                }
+            }
+            OscState::Esc => match byte {
+                b']' => {
+                    self.buffer.clear();
+                    self.state = OscState::Osc;
+                }
+                0x1b => {}
+                _ => self.state = OscState::Normal,
+            },
+            OscState::Osc => match byte {
+                0x07 => {
+                    self.state = OscState::Normal;
+                    return self.payload();
+                }
+                0x1b => self.state = OscState::OscEsc,
+                _ => self.push(byte),
+            },
+            OscState::OscEsc => {
+                if byte == b'\\' {
+                    self.state = OscState::Normal;
+                    return self.payload();
+                }
+                self.state = OscState::Osc;
+                self.push(0x1b);
+                self.push(byte);
+            }
+        }
+        None
+    }
+
+    fn push(&mut self, byte: u8) {
+        if self.buffer.len() >= 4096 {
+            self.buffer.clear();
+            self.state = OscState::Normal;
+        } else {
+            self.buffer.push(byte);
+        }
+    }
+
+    fn payload(&self) -> Option<PathBuf> {
+        let text = std::str::from_utf8(&self.buffer).ok()?;
+        let url = url::Url::parse(text.strip_prefix("7;")?).ok()?;
+        if url.scheme() != "file" {
+            return None;
+        }
+        url.to_file_path().ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scan_osc7(sequence: &[u8]) -> Option<PathBuf> {
+        let mut scanner = OscScanner::default();
+        sequence.iter().filter_map(|byte| scanner.feed(*byte)).last()
+    }
+
+    #[test]
+    fn osc7_reports_the_working_directory() {
+        let path = std::env::temp_dir().join("pentacode osc7");
+        let url = url::Url::from_file_path(&path).unwrap();
+
+        let bel = format!("\x1b]7;{url}\x07");
+        assert_eq!(scan_osc7(bel.as_bytes()), Some(path.clone()));
+
+        let st = format!("\x1b]7;{url}\x1b\\");
+        assert_eq!(scan_osc7(st.as_bytes()), Some(path));
+    }
+}

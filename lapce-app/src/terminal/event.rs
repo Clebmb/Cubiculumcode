@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{
         Arc,
         mpsc::{Receiver, Sender},
@@ -15,6 +16,7 @@ use super::raw::RawTerminal;
 /// The notifications for terminals to send back to main thread
 pub enum TermNotification {
     SetTitle { term_id: TermId, title: String },
+    SetCwd { term_id: TermId, cwd: PathBuf },
     RequestPaint,
     Activity { term_id: TermId },
     Bell { term_id: TermId },
