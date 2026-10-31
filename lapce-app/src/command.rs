@@ -435,6 +435,14 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "reset_layout")]
     ResetLayout,
 
+    #[strum(message = "Next Workspace")]
+    #[strum(serialize = "next_workspace")]
+    NextWorkspace,
+
+    #[strum(message = "Previous Workspace")]
+    #[strum(serialize = "previous_workspace")]
+    PreviousWorkspace,
+
     #[strum(message = "Add Workspace to Active Project")]
     #[strum(serialize = "add_workspace")]
     AddWorkspace,

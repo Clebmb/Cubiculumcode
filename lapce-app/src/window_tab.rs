@@ -422,6 +422,33 @@ impl WindowTabData {
         }
     }
 
+    /// Cycle through the active project's workspaces, wrapping at both ends.
+    fn cycle_workspace(&self, forward: bool) {
+        let Some(project) = self.projects.get_untracked().active_id() else {
+            return;
+        };
+        let (ids, current) = self.workspaces.with_untracked(|set| {
+            (
+                set.for_project(project)
+                    .map(|workspace| workspace.id())
+                    .collect::<Vec<_>>(),
+                set.active_id(),
+            )
+        });
+        if ids.len() < 2 {
+            return;
+        }
+        let index = current
+            .and_then(|id| ids.iter().position(|candidate| *candidate == id))
+            .unwrap_or(0);
+        let next = if forward {
+            (index + 1) % ids.len()
+        } else {
+            (index + ids.len() - 1) % ids.len()
+        };
+        self.activate_workspace(ids[next]);
+    }
+
     /// Switch to the nth open project (0-based).
     fn switch_project_index(&self, index: usize) {
         let Some(project) = self.projects.with_untracked(|manager| {
@@ -1757,6 +1784,8 @@ impl WindowTabData {
             SwitchProject7 => self.switch_project_index(6),
             SwitchProject8 => self.switch_project_index(7),
             SwitchProject9 => self.switch_project_index(8),
+            NextWorkspace => self.cycle_workspace(true),
+            PreviousWorkspace => self.cycle_workspace(false),
             ResetLayout => {
                 self.panel.reset_layout();
                 self.capture_active_layout();

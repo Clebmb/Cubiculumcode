@@ -392,3 +392,11 @@ command = "switch_project_8"
 [[keymaps]]
 key = "ctrl+alt+9"
 command = "switch_project_9"
+
+[[keymaps]]
+key = "ctrl+pagedown"
+command = "next_workspace"
+
+[[keymaps]]
+key = "ctrl+pageup"
+command = "previous_workspace"
