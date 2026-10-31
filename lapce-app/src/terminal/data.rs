@@ -387,6 +387,23 @@ impl KeyPressFocus for TerminalData {
 }
 
 impl TerminalData {
+    /// Draw a saved plain-text tail into the restored terminal. This is a visual
+    /// replay, not a process reattachment, and it does not feed the PTY.
+    pub fn replay_scrollback(&self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let raw = self.raw.get_untracked();
+        let mut raw = raw.write();
+        let raw = &mut *raw;
+        for byte in text.as_bytes() {
+            raw.parser.advance(&mut raw.term, *byte);
+        }
+        raw.term.scroll_display(Scroll::Bottom);
+    }
+}
+
+impl TerminalData {
     pub fn new(
         cx: Scope,
         workspace: Arc<LapceWorkspace>,

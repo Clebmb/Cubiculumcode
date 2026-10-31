@@ -132,6 +132,49 @@ impl RawTerminal {
         }
     }
 
+    /// A bounded plain-text tail of the visible grid and scrollback, newest lines
+    /// last. Control characters are dropped so replaying the text cannot execute
+    /// terminal escape sequences.
+    pub fn scrollback_text(&self, max_lines: usize) -> String {
+        const MAX_SCROLLBACK_BYTES: usize = 16 * 1024;
+        let grid = self.term.grid();
+        let mut lines = Vec::new();
+        let mut bytes = 0usize;
+        let mut seen_content = false;
+        for line in (grid.topmost_line().0..=grid.bottommost_line().0)
+            .map(Line)
+            .rev()
+        {
+            let row = &grid[line];
+            let mut text = String::new();
+            for column in 0..row.line_length().0 {
+                let c = row[Column(column)].c;
+                if c == '\0' || (c.is_control() && c != '\t') {
+                    continue;
+                }
+                text.push(c);
+            }
+            let text = text.trim_end_matches(' ').to_string();
+            if text.is_empty() && !seen_content {
+                continue;
+            }
+            seen_content = true;
+            bytes += text.len() + 2;
+            if bytes > MAX_SCROLLBACK_BYTES && !lines.is_empty() {
+                break;
+            }
+            lines.push(text);
+            if lines.len() >= max_lines {
+                break;
+            }
+        }
+        while lines.last().is_some_and(|line| line.is_empty()) {
+            lines.pop();
+        }
+        lines.reverse();
+        lines.join("\r\n")
+    }
+
     pub fn output(&self, line_num: usize) -> Vec<String> {
         let grid = self.term.grid();
         let mut lines = Vec::with_capacity(5);
@@ -407,5 +450,19 @@ mod tests {
             }
         }
         assert_eq!(events, vec![OscEvent::CommandFinished]);
+    }
+
+    #[test]
+    fn scrollback_text_keeps_the_recent_tail() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut raw = RawTerminal::new(TermId::next(), ProxyRpcHandler::new(), tx);
+        for line in 0..40 {
+            raw.update_content(format!("line {line}\r\n").into_bytes());
+        }
+        let text = raw.scrollback_text(10);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 10);
+        assert_eq!(lines.last(), Some(&"line 39"));
+        assert!(!text.contains('\u{1b}'));
     }
 }

@@ -170,6 +170,9 @@ pub struct TerminalPaneSnapshot {
     pub cwd: Option<PathBuf>,
     #[serde(default)]
     pub title_from_shell: bool,
+    /// A bounded plain-text tail of the old scrollback, replayed on restore.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub scrollback: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,7 +183,8 @@ pub enum TerminalSplitSnapshot {
 }
 
 /// One shell tab as it is written to disk. A workspace restores its tabs by starting a
-/// fresh shell in each saved directory; the process and scrollback are not preserved.
+/// fresh shell in each saved directory and replaying a bounded plain-text scrollback tail;
+/// the original process is not preserved.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct TerminalTabSnapshot {
     #[serde(default)]
@@ -239,6 +243,7 @@ impl<'de> Deserialize<'de> for TerminalTabSnapshot {
                     title,
                     cwd,
                     title_from_shell,
+                    scrollback: String::new(),
                 }],
                 active: 0,
                 split_axis: TerminalSplitSnapshot::Row,
@@ -317,6 +322,7 @@ mod tests {
                     title: "src".to_string(),
                     cwd: Some(PathBuf::from("C:/src")),
                     title_from_shell: true,
+                    scrollback: "cargo test\r\n70 passed".to_string(),
                 },
                 TerminalPaneSnapshot {
                     title: "C:/logs".to_string(),
@@ -339,6 +345,7 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.panes.len(), 1);
         assert_eq!(parsed.panes[0].title, "src");
+        assert!(parsed.panes[0].scrollback.is_empty());
         assert_eq!(parsed.active, 0);
         assert_eq!(parsed.split_axis, TerminalSplitSnapshot::Row);
     }

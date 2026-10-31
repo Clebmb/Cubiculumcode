@@ -397,6 +397,11 @@ impl TerminalPanelData {
                                 title_from_shell: terminal
                                     .title_from_shell
                                     .get_untracked(),
+                                scrollback: terminal
+                                    .raw
+                                    .get_untracked()
+                                    .read()
+                                    .scrollback_text(200),
                             });
                         }
                         (panes, active)
@@ -1270,6 +1275,7 @@ fn apply_pane(terminal: &TerminalData, pane: &TerminalPaneSnapshot) {
         terminal.title.set(pane.title.clone());
     }
     terminal.title_from_shell.set(pane.title_from_shell);
+    terminal.replay_scrollback(&pane.scrollback);
 }
 
 fn profile_with_active_cwd(
