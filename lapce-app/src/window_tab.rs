@@ -520,6 +520,54 @@ impl WindowTabData {
         }
     }
 
+    /// Ask before closing a workspace from the sidebar's trash button.
+    pub fn confirm_close_workspace(&self, workspace: WorkspaceId, name: &str) {
+        let tab = self.clone();
+        let alert = self.alert_data.active;
+        self.show_alert(
+            "Remove Workspace".to_string(),
+            format!("Remove \"{name}\"? Its terminals will be closed."),
+            vec![
+                AlertButton {
+                    text: "Remove".to_string(),
+                    action: Rc::new(move || {
+                        alert.set(false);
+                        tab.close_workspace(workspace);
+                    }),
+                },
+                AlertButton {
+                    text: "Cancel".to_string(),
+                    action: Rc::new(move || alert.set(false)),
+                },
+            ],
+        );
+    }
+
+    /// Ask before closing a project from the sidebar's trash button.
+    pub fn confirm_close_project(&self, project: ProjectId, name: &str) {
+        let tab = self.clone();
+        let alert = self.alert_data.active;
+        self.show_alert(
+            "Remove Project".to_string(),
+            format!(
+                "Remove \"{name}\"? All its workspaces and terminals will be closed."
+            ),
+            vec![
+                AlertButton {
+                    text: "Remove".to_string(),
+                    action: Rc::new(move || {
+                        alert.set(false);
+                        tab.close_project(project);
+                    }),
+                },
+                AlertButton {
+                    text: "Cancel".to_string(),
+                    action: Rc::new(move || alert.set(false)),
+                },
+            ],
+        );
+    }
+
     /// Close one workspace and its terminals. A project keeps at least one workspace.
     pub fn close_workspace(&self, workspace: WorkspaceId) {
         let (ids, active) = self.workspaces.with_untracked(|set| {

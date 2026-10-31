@@ -2254,6 +2254,8 @@ struct RailRow {
     key: (u8, u64),
     project: ProjectId,
     workspace: Option<WorkspaceId>,
+    /// The trailing `+ New Workspace` row of a project.
+    add: bool,
 }
 
 /// Leftmost rail: each project as a heading with its workspaces beneath it.
@@ -2288,6 +2290,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 key: (0, project.id().raw()),
                 project: project.id(),
                 workspace: None,
+                add: false,
             });
             for workspace in set
                 .workspaces()
@@ -2305,8 +2308,20 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     key: (1, workspace.id().raw()),
                     project: project.id(),
                     workspace: Some(workspace.id()),
+                    add: false,
                 });
             }
+            rows.push(RailRow {
+                name: "+ New Workspace".to_string(),
+                heading: false,
+                active: false,
+                busy: false,
+                waiting: false,
+                key: (2, project.id().raw()),
+                project: project.id(),
+                workspace: None,
+                add: true,
+            });
         }
         rows
     });
@@ -2325,22 +2340,91 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 waiting,
                 project,
                 workspace,
+                add,
                 ..
             } = row;
             let menu_name = name.clone();
-            container(label(move || {
+            let rename_tab = tab.clone();
+            let rename_name = name.clone();
+            let trash_tab = tab.clone();
+            let trash_name = name.clone();
+            let title = label(move || {
                 if waiting || busy {
                     format!("{name}  •")
                 } else {
                     name.clone()
                 }
-            }))
+            })
+            .style(move |s| {
+                s.flex_grow(1.0)
+                    .apply_if(heading, |s| s.font_bold())
+                    .apply_if(add, |s| {
+                        s.color(config.get().color(LapceColor::EDITOR_DIM))
+                    })
+            });
+            let icon_button = |glyph: &'static str| {
+                label(move || glyph.to_string()).style(move |s| {
+                    let config = config.get();
+                    s.padding_horiz(5.0)
+                        .margin_left(2.0)
+                        .border_radius(4.0)
+                        .cursor(CursorStyle::Pointer)
+                        .color(config.color(LapceColor::EDITOR_DIM))
+                        .hover(|s| {
+                            s.background(
+                                config.color(LapceColor::PANEL_HOVERED_BACKGROUND),
+                            )
+                            .color(config.color(LapceColor::PANEL_FOREGROUND))
+                        })
+                })
+            };
+            let pencil = icon_button("\u{270E}")
+                .on_click_stop(move |_| match workspace {
+                    Some(workspace_id) => {
+                        let workspaces = rename_tab.workspaces;
+                        rename_tab.rename.start_workspace(
+                            workspace_id,
+                            rename_name.clone(),
+                            move |id, new_name| {
+                                workspaces.update(|set| {
+                                    set.rename(id, new_name);
+                                });
+                            },
+                        );
+                    }
+                    None => {
+                        let projects = rename_tab.projects;
+                        rename_tab.rename.start_project(
+                            project,
+                            rename_name.clone(),
+                            move |id, new_name| {
+                                projects.update(|manager| {
+                                    manager.rename(id, new_name);
+                                });
+                            },
+                        );
+                    }
+                })
+                .style(move |s| s.apply_if(add, |s| s.hide()));
+            let trash = icon_button("\u{1F5D1}")
+                .on_click_stop(move |_| match workspace {
+                    Some(workspace_id) => {
+                        trash_tab.confirm_close_workspace(workspace_id, &trash_name)
+                    }
+                    None => trash_tab.confirm_close_project(project, &trash_name),
+                })
+                .style(move |s| s.apply_if(add, |s| s.hide()));
+            container(
+                stack((title, pencil, trash))
+                    .style(|s| s.items_center().width_pct(100.0)),
+            )
                 .style(move |s| {
                     let config = config.get();
                     let font = config.ui.font_size() as f32;
-                    s.padding_horiz(10.0)
+                    s.padding_right(10.0)
                         .padding_vert(if heading { 6.0 } else { 4.0 })
-                        .font_size(if heading { font * 0.85 } else { font })
+                        .padding_left(if heading || add { 10.0 } else { 22.0 })
+                        .font_size(if heading { font * 1.1 } else { font * 0.95 })
                         .color(if waiting {
                             config.color(LapceColor::LAPCE_WARN)
                         } else {
@@ -2349,9 +2433,15 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                         .apply_if(active && !heading, |s| {
                             s.background(config.color(LapceColor::PANEL_BACKGROUND))
                         })
+                        .hover(|s| {
+                            s.background(
+                                config.color(LapceColor::PANEL_HOVERED_BACKGROUND),
+                            )
+                        })
                 })
                 .on_click_stop(move |_| match workspace {
                     Some(workspace_id) => tab.activate_workspace(workspace_id),
+                    None if add => tab.new_workspace_in_project(project),
                     None => tab.activate_project_workspace(project),
                 })
                 .on_secondary_click_stop(move |_| {
@@ -2418,23 +2508,39 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
             .font_size(config.ui.font_size() as f32)
     });
 
-    let add = label(|| "+ Project".to_string()).on_click_stop({
-        let add_tab = add_tab.clone();
-        move |_| {
-            add_tab.common.lapce_command.send(LapceCommand {
-                kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
-                data: None,
-            });
-        }
-    });
-    let add_workspace = label(|| "+ Workspace".to_string()).on_click_stop(move |_| {
-        add_tab.common.lapce_command.send(LapceCommand {
-            kind: CommandKind::Workbench(LapceWorkbenchCommand::AddWorkspace),
-            data: None,
+    let add = label(|| "+ New Project".to_string())
+        .on_click_stop({
+            let add_tab = add_tab.clone();
+            move |_| {
+                add_tab.common.lapce_command.send(LapceCommand {
+                    kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
+                    data: None,
+                });
+            }
+        })
+        .keyboard_navigable()
+        .style(move |s| {
+            let config = config.get();
+            s.margin(10.0)
+                .padding_horiz(12.0)
+                .padding_vert(6.0)
+                .border(1.0)
+                .border_radius(6.0)
+                .border_color(config.color(LapceColor::LAPCE_BORDER))
+                .color(config.color(LapceColor::PANEL_FOREGROUND))
+                .cursor(CursorStyle::Pointer)
+                .hover(|s| {
+                    s.background(config.color(LapceColor::PANEL_HOVERED_BACKGROUND))
+                })
+                .active(|s| {
+                    s.background(
+                        config.color(LapceColor::PANEL_HOVERED_ACTIVE_BACKGROUND),
+                    )
+                })
+                .focus_visible(|s| s.border(2.0))
         });
-    });
 
-    container(stack((list, add, add_workspace)).style(|s| s.flex_col().size_full()))
+    container(stack((list, add)).style(|s| s.flex_col().size_full()))
         .style(|s| s.size_full())
         .debug_name("Projects Panel")
 }
