@@ -36,6 +36,16 @@ impl EventListener for EventProxy {
                     tracing::error!("{:?}", err);
                 }
             }
+            alacritty_terminal::event::Event::Bell => {
+                if let Err(err) = self
+                    .term_notification_tx
+                    .send(TermNotification::Bell {
+                        term_id: self.term_id,
+                    })
+                {
+                    tracing::error!("{:?}", err);
+                }
+            }
             alacritty_terminal::event::Event::Title(s) => {
                 if let Err(err) =
                     self.term_notification_tx.send(TermNotification::SetTitle {

@@ -17,6 +17,7 @@ pub enum TermNotification {
     SetTitle { term_id: TermId, title: String },
     RequestPaint,
     Activity { term_id: TermId },
+    Bell { term_id: TermId },
 }
 
 pub enum TermEvent {

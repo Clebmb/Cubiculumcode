@@ -1020,7 +1020,8 @@ impl WindowTabData {
                             TermNotification::RequestPaint => {
                                 view_id.get_untracked().request_paint();
                             }
-                            TermNotification::Activity { .. } => {}
+                            TermNotification::Activity { .. }
+                            | TermNotification::Bell { .. } => {}
                         }
                     }
                 });
@@ -1166,8 +1167,10 @@ impl WindowTabData {
             let window_tab_data = window_tab_data.clone();
             cx.create_effect(move |_| {
                 notification.with(|notification| {
-                    if let Some(TermNotification::Activity { term_id }) =
-                        notification.as_ref()
+                    if let Some(
+                        TermNotification::Activity { term_id }
+                        | TermNotification::Bell { term_id },
+                    ) = notification.as_ref()
                     {
                         let workspace = window_tab_data
                             .terminals
