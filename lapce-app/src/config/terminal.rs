@@ -19,6 +19,9 @@ pub struct TerminalConfig {
         desc = "Set the terminal line height, If 0, it uses editor line height"
     )]
     pub line_height: f64,
+    #[serde(default)]
+    #[field_names(desc = "Copy the terminal selection when it is made.")]
+    pub copy_on_select: bool,
 
     #[field_names(skip)]
     pub profiles: HashMap<String, TerminalProfile>,

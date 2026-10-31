@@ -485,6 +485,30 @@ impl TerminalView {
     }
 }
 
+impl TerminalView {
+    /// Copy the active selection after a mouse selection when the option is on.
+    fn copy_on_select(&self) {
+        if !self.config.get().terminal.copy_on_select {
+            return;
+        }
+        let raw = self.raw.read();
+        let Some(selection) = raw
+            .term
+            .selection
+            .as_ref()
+            .and_then(|selection| selection.to_range(&raw.term))
+        else {
+            return;
+        };
+        let content = raw
+            .term
+            .bounds_to_string(selection.start, selection.end);
+        if !content.is_empty() {
+            SystemClipboard::new().put_string(content);
+        }
+    }
+}
+
 impl Drop for TerminalView {
     fn drop(&mut self) {
         self.proxy.terminal_close(self.term_id);
@@ -525,6 +549,7 @@ impl View for TerminalView {
                             .update(self.get_terminal_point(end_pos), Side::Right);
                         selection.include_all();
                         self.raw.write().term.selection = Some(selection);
+                        self.copy_on_select();
                         _cx.app_state_mut().request_paint(self.id);
                     }
                     MouseAction::LeftDouble { pos } => {
@@ -541,6 +566,8 @@ impl View for TerminalView {
                         selection.update(end_point, Side::Right);
                         selection.include_all();
                         raw.term.selection = Some(selection);
+                        drop(raw);
+                        self.copy_on_select();
                         _cx.app_state_mut().request_paint(self.id);
                     }
                     MouseAction::RightOnce { pos } => {
