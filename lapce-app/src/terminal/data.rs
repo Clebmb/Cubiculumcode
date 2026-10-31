@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 use alacritty_terminal::{
     Term,
     grid::{Dimensions, Scroll},
-    index::{Column, Direction, Point, Side},
+    index::{Column, Direction, Line, Point, Side},
     selection::{Selection, SelectionType},
     term::{TermMode, search::RegexSearch, test::TermSize},
     vi_mode::ViMotion,
@@ -52,8 +52,9 @@ pub struct TerminalData {
     pub run_debug: RwSignal<Option<RunDebugProcess>>,
     /// Running/waiting state for the terminal tab dot.
     pub status: RwSignal<TerminalStatus>,
-    /// Query and end point of the last scrollback match, so Enter advances.
-    pub search_anchor: RwSignal<Option<(String, Point)>>,
+    /// Query, start and end of the last scrollback match, so Enter advances in the
+    /// chosen direction and Shift+Enter reverses.
+    pub search_anchor: RwSignal<Option<(String, Point, Point)>>,
     pub common: Rc<CommonData>,
 }
 
@@ -88,6 +89,13 @@ impl TerminalStatus {
             _ => TerminalStatus::Exited,
         }
     }
+}
+
+/// Which way terminal scrollback search walks from its last match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchDirection {
+    Forward,
+    Backward,
 }
 
 impl KeyPressFocus for TerminalData {
@@ -809,9 +817,9 @@ impl TerminalData {
         self.common.proxy.terminal_close(self.term_id);
     }
 
-    /// Find `query` from the current selection (or the top of scrollback) and
-    /// scroll the terminal to the match.
-    pub fn search(&self, query: &str) -> bool {
+    /// Find `query` from the last match in `direction` and scroll to it. A new query
+    /// starts at the top going forward, or at the bottom going backward.
+    pub fn search(&self, query: &str, direction: SearchDirection) -> bool {
         if query.is_empty() {
             return false;
         }
@@ -821,38 +829,81 @@ impl TerminalData {
         let raw = self.raw.get_untracked();
         let mut raw = raw.write();
         let term = &mut raw.term;
-        let start = match self.search_anchor.get_untracked() {
-            Some((cached, mut point)) if cached == query => {
-                if point.column.0 < term.last_column().0 {
-                    point.column.0 += 1;
-                } else if point.line.0 < term.bottommost_line() {
-                    point.column.0 = 0;
-                    point.line.0 += 1;
-                } else {
-                    point = Point::new(term.topmost_line(), Column(0));
-                }
-                point
-            }
-            _ => Point::new(term.topmost_line(), Column(0)),
-        };
+        let start = search_start(
+            self.search_anchor.get_untracked().as_ref(),
+            query,
+            direction,
+            term.topmost_line(),
+            term.bottommost_line(),
+            term.last_column(),
+        );
         let Some(found) = term.search_next(
             &mut regex,
             start,
-            Direction::Right,
-            Side::Left,
+            match direction {
+                SearchDirection::Forward => Direction::Right,
+                SearchDirection::Backward => Direction::Left,
+            },
+            match direction {
+                SearchDirection::Forward => Side::Left,
+                SearchDirection::Backward => Side::Right,
+            },
             None,
         ) else {
             self.search_anchor.set(None);
             return false;
         };
-        self.search_anchor
-            .set(Some((query.to_string(), *found.end())));
+        self.search_anchor.set(Some((
+            query.to_string(),
+            *found.start(),
+            *found.end(),
+        )));
         term.scroll_to_point(*found.start());
         let mut selection = Selection::new(SelectionType::Simple, *found.start(), Side::Left);
         selection.update(*found.end(), Side::Right);
         selection.include_all();
         term.selection = Some(selection);
         true
+    }
+}
+
+/// The next search origin. Reversing starts just before the previous match instead of
+/// just after it, and either direction wraps to the opposite end of scrollback.
+fn search_start(
+    anchor: Option<&(String, Point, Point)>,
+    query: &str,
+    direction: SearchDirection,
+    topmost: Line,
+    bottommost: Line,
+    last_column: Column,
+) -> Point {
+    match (anchor, direction) {
+        (Some((cached, _, end)), SearchDirection::Forward) if cached == query => {
+            let mut point = *end;
+            if point.column.0 < last_column.0 {
+                point.column.0 += 1;
+            } else if point.line.0 < bottommost.0 {
+                point.column = Column(0);
+                point.line.0 += 1;
+            } else {
+                point = Point::new(topmost, Column(0));
+            }
+            point
+        }
+        (Some((cached, start, _)), SearchDirection::Backward) if cached == query => {
+            let mut point = *start;
+            if point.column.0 > 0 {
+                point.column.0 -= 1;
+            } else if point.line.0 > topmost.0 {
+                point.line.0 -= 1;
+                point.column = last_column;
+            } else {
+                point = Point::new(bottommost, last_column);
+            }
+            point
+        }
+        (_, SearchDirection::Forward) => Point::new(topmost, Column(0)),
+        (_, SearchDirection::Backward) => Point::new(bottommost, last_column),
     }
 }
 
@@ -971,5 +1022,63 @@ mod tests {
         assert_eq!(TerminalStatus::from_exit_code(Some(0)), TerminalStatus::Done);
         assert_eq!(TerminalStatus::from_exit_code(Some(1)), TerminalStatus::Exited);
         assert_eq!(TerminalStatus::from_exit_code(None), TerminalStatus::Exited);
+    }
+
+    #[test]
+    fn terminal_search_moves_forward_and_backward() {
+        let anchor = (
+            "needle".to_string(),
+            Point::new(Line(4), Column(2)),
+            Point::new(Line(4), Column(7)),
+        );
+        let forward = search_start(
+            Some(&anchor),
+            "needle",
+            SearchDirection::Forward,
+            Line(0),
+            Line(9),
+            Column(80),
+        );
+        assert_eq!((forward.line.0, forward.column.0), (4, 8));
+
+        let backward = search_start(
+            Some(&anchor),
+            "needle",
+            SearchDirection::Backward,
+            Line(0),
+            Line(9),
+            Column(80),
+        );
+        assert_eq!((backward.line.0, backward.column.0), (4, 1));
+
+        let at_end = (
+            "needle".to_string(),
+            Point::new(Line(9), Column(78)),
+            Point::new(Line(9), Column(80)),
+        );
+        let wrapped = search_start(
+            Some(&at_end),
+            "needle",
+            SearchDirection::Forward,
+            Line(0),
+            Line(9),
+            Column(80),
+        );
+        assert_eq!((wrapped.line.0, wrapped.column.0), (0, 0));
+
+        let at_top = (
+            "needle".to_string(),
+            Point::new(Line(0), Column(0)),
+            Point::new(Line(0), Column(3)),
+        );
+        let wrapped = search_start(
+            Some(&at_top),
+            "needle",
+            SearchDirection::Backward,
+            Line(0),
+            Line(9),
+            Column(80),
+        );
+        assert_eq!((wrapped.line.0, wrapped.column.0), (9, 80));
     }
 }

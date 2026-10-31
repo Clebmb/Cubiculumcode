@@ -324,6 +324,12 @@ when = "rename_focus"
 mode = "i"
 
 [[keymaps]]
+key = "shift+enter"
+command = "search_backward"
+when = "rename_focus"
+mode = "i"
+
+[[keymaps]]
 key = "tab"
 command = "insert_tab"
 when = "!in_snippet && !completion_focus && !inline_completion_visible && !search_focus && !replace_focus"

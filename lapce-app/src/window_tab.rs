@@ -94,6 +94,7 @@ use crate::{
     rename::RenameData,
     source_control::SourceControlData,
     terminal::{
+        data::SearchDirection,
         event::{TermEvent, TermNotification, terminal_update_process},
         panel::{TerminalPanelData, TerminalPanels},
     },
@@ -2060,8 +2061,15 @@ impl WindowTabData {
                         .and_then(|(_, tab)| tab.active_terminal(false))
                 });
                 if let Some(terminal) = terminal {
-                    self.rename.start_search(move |query| {
-                        terminal.search(&query);
+                    self.rename.start_search(move |query, backward| {
+                        terminal.search(
+                            &query,
+                            if backward {
+                                SearchDirection::Backward
+                            } else {
+                                SearchDirection::Forward
+                            },
+                        );
                     });
                 }
             }

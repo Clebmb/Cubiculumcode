@@ -31,7 +31,7 @@ pub struct RenameData {
     pub on_workspace: RwSignal<Option<Rc<dyn Fn(WorkspaceId, String)>>>,
     pub project: RwSignal<Option<ProjectId>>,
     pub on_project: RwSignal<Option<Rc<dyn Fn(ProjectId, String)>>>,
-    pub on_search: RwSignal<Option<Rc<dyn Fn(String)>>>,
+    pub on_search: RwSignal<Option<Rc<dyn Fn(String, bool)>>>,
     pub layout_rect: RwSignal<Rect>,
     pub common: Rc<CommonData>,
 }
@@ -168,7 +168,7 @@ impl RenameData {
         self.common.focus.set(Focus::Rename);
     }
 
-    pub fn start_search(&self, on_search: impl Fn(String) + 'static) {
+    pub fn start_search(&self, on_search: impl Fn(String, bool) + 'static) {
         self.editor.doc().reload(Rope::from(""), true);
         self.on_search.set(Some(Rc::new(on_search)));
         self.workspace.set(None);
@@ -185,7 +185,14 @@ impl RenameData {
                 self.cancel();
             }
             FocusCommand::ConfirmRename => {
-                self.confirm();
+                self.confirm(false);
+            }
+            FocusCommand::SearchBackward => {
+                if self.on_search.with_untracked(|search| search.is_some()) {
+                    self.confirm(true);
+                } else {
+                    return CommandExecuted::No;
+                }
             }
             _ => return CommandExecuted::No,
         }
@@ -204,7 +211,7 @@ impl RenameData {
         }
     }
 
-    fn confirm(&self) {
+    fn confirm(&self, backward: bool) {
         let new_name = self
             .editor
             .doc()
@@ -213,7 +220,7 @@ impl RenameData {
         let new_name = new_name.trim();
         if !new_name.is_empty() {
             if let Some(on_search) = self.on_search.get_untracked() {
-                on_search(new_name.to_string());
+                on_search(new_name.to_string(), backward);
                 return;
             }
             if let Some(project) = self.project.get_untracked() {
