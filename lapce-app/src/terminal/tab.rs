@@ -9,12 +9,20 @@ use crate::{
     workspace::LapceWorkspace,
 };
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SplitAxis {
+    #[default]
+    Row,
+    Column,
+}
+
 #[derive(Clone)]
 pub struct TerminalTabData {
     pub scope: Scope,
     pub terminal_tab_id: TerminalTabId,
     pub active: RwSignal<usize>,
     pub terminals: RwSignal<im::Vector<(RwSignal<usize>, TerminalData)>>,
+    pub split_axis: RwSignal<SplitAxis>,
 }
 
 impl TerminalTabData {
@@ -39,12 +47,14 @@ impl TerminalTabData {
         let terminals = im::vector![(cx.create_rw_signal(0), terminal_data)];
         let terminals = cx.create_rw_signal(terminals);
         let active = cx.create_rw_signal(0);
+        let split_axis = cx.create_rw_signal(SplitAxis::default());
         let terminal_tab_id = TerminalTabId::next();
         Self {
             scope: cx,
             terminal_tab_id,
             active,
             terminals,
+            split_axis,
         }
     }
 

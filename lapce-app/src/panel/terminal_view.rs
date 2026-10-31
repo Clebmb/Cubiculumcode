@@ -26,7 +26,9 @@ use crate::{
     debug::RunDebugMode,
     listener::Listener,
     terminal::{
-        data::TerminalStatus, panel::TerminalPanelData, tab::TerminalTabData,
+        data::TerminalStatus,
+        panel::TerminalPanelData,
+        tab::{SplitAxis, TerminalTabData},
         view::terminal_view,
     },
     window_tab::{Focus, WindowTabData},
@@ -379,6 +381,7 @@ fn terminal_tab_split(
     let workspace = terminal_panel_data.workspace.clone();
     let active = terminal_tab_data.active;
     let terminal_tab_scope = terminal_tab_data.scope;
+    let split_axis = terminal_tab_data.split_axis;
     dyn_stack(
         move || {
             let terminals = terminal_tab_data.terminals.get();
@@ -436,21 +439,34 @@ fn terminal_tab_split(
                     .style(|s| s.size_pct(100.0, 100.0))
             })
             .style(move |s| {
-                s.size_pct(100.0, 100.0).padding_horiz(10.0).apply_if(
-                    index.get() > 0,
-                    |s| {
-                        s.border_left(1.0).border_color(
-                            config.get().color(LapceColor::LAPCE_BORDER),
-                        )
-                    },
-                )
+                let axis = split_axis.get();
+                s.flex_grow(1.0f32)
+                    .flex_basis(0.0)
+                    .min_width(0.0)
+                    .min_height(0.0)
+                    .padding_horiz(10.0)
+                    .apply_if(index.get() > 0, |s| {
+                        let s = if axis == SplitAxis::Column {
+                            s.border_top(1.0)
+                        } else {
+                            s.border_left(1.0)
+                        };
+                        s.border_color(config.get().color(LapceColor::LAPCE_BORDER))
+                    })
             })
         },
     )
     .on_cleanup(move || {
         terminal_tab_scope.dispose();
     })
-    .style(|s| s.size_pct(100.0, 100.0))
+    .style(move |s| {
+        let s = s.size_pct(100.0, 100.0);
+        if split_axis.get() == SplitAxis::Column {
+            s.flex_col()
+        } else {
+            s.flex_row()
+        }
+    })
 }
 
 fn terminal_tab_content(terminal: TerminalPanelData) -> impl View {

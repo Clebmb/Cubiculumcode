@@ -17,7 +17,7 @@ use indexmap::IndexMap;
 
 use super::{
     data::{TerminalData, TerminalStatus},
-    tab::TerminalTabData,
+    tab::{SplitAxis, TerminalTabData},
 };
 use crate::{
     debug::{
@@ -410,7 +410,7 @@ impl TerminalPanelData {
         })
     }
 
-    pub fn split(&self, term_id: TermId) {
+    pub fn split(&self, term_id: TermId, axis: SplitAxis) {
         if let Some((_, tab, index, _)) = self.get_terminal_in_tab(&term_id) {
             let terminal_data = TerminalData::new(
                 tab.scope,
@@ -422,6 +422,7 @@ impl TerminalPanelData {
             tab.terminals.update(|terminals| {
                 terminals.insert(index + 1, (i, terminal_data));
             });
+            tab.split_axis.set(axis);
             tab.active.set(index + 1);
             self.update_debug_active_term();
         }

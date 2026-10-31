@@ -29,6 +29,7 @@ use crate::{
     editor_tab::EditorTabChild,
     id::EditorTabId,
     main_split::{SplitDirection, SplitMoveDirection, TabCloseKind},
+    terminal::tab::SplitAxis,
     workspace::LapceWorkspace,
 };
 
@@ -793,6 +794,7 @@ pub enum InternalCommand {
     },
     SplitTerminal {
         term_id: TermId,
+        axis: SplitAxis,
     },
     SplitTerminalPrevious {
         term_id: TermId,

@@ -30,6 +30,7 @@ use url::Url;
 use super::{
     event::TermEvent,
     raw::{EventProxy, RawTerminal},
+    tab::SplitAxis,
 };
 use crate::{
     command::{CommandExecuted, CommandKind, InternalCommand},
@@ -269,6 +270,7 @@ impl KeyPressFocus for TerminalData {
                     self.common.internal_command.send(
                         InternalCommand::SplitTerminal {
                             term_id: self.term_id,
+                            axis: SplitAxis::Row,
                         },
                     );
                 }
@@ -276,6 +278,7 @@ impl KeyPressFocus for TerminalData {
                     self.common.internal_command.send(
                         InternalCommand::SplitTerminal {
                             term_id: self.term_id,
+                            axis: SplitAxis::Column,
                         },
                     );
                 }

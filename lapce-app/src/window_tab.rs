@@ -2803,8 +2803,8 @@ impl WindowTabData {
                 let tab = terminal.new_tab(profile);
                 self.record_terminal_surface(tab.terminal_tab_id);
             }
-            InternalCommand::SplitTerminal { term_id } => {
-                self.active_terminal().split(term_id);
+            InternalCommand::SplitTerminal { term_id, axis } => {
+                self.active_terminal().split(term_id, axis);
             }
             InternalCommand::SplitTerminalNext { term_id } => {
                 self.active_terminal().split_next(term_id);
