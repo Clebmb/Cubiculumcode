@@ -1205,6 +1205,18 @@ fn editor_tab_header(
                 }),
                 stack((
                     clickable_icon(
+                        || LapceIcons::ADD,
+                        move || {
+                            workbench_command
+                                .send(LapceWorkbenchCommand::NewWorkspace);
+                        },
+                        || false,
+                        || false,
+                        || "New Terminal",
+                        config,
+                    )
+                    .style(|s| s.margin_left(6.0)),
+                    clickable_icon(
                         || LapceIcons::SPLIT_HORIZONTAL,
                         move || {
                             let editor_tab_id =
