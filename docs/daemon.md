@@ -17,17 +17,19 @@ the true scrollback and alternate-screen state.
 
 ## Design
 
-1. **Split the PTY owner from the proxy.** A new `pentacode-ptyd` binary owns PTYs and an
-   `alacritty_terminal` grid per terminal (so scrollback and screen state live in the
-   daemon, not in saved text). The proxy talks to it; the app does not change.
+1. **Split the PTY owner from the proxy.** A new `pentacode-ptyd` binary owns the PTYs. It keeps a raw
+   output ring buffer per terminal (for example 1 MiB) instead of a parsed grid: on
+   attach it replays those bytes and the app's existing parser (`terminal/raw.rs`)
+   rebuilds colours, prompt marks and alternate-screen state. This is far smaller than
+   moving the grid into the daemon, and the app keeps owning rendering.
 2. **Transport.** Windows named pipe `\.\pipe\pentacode-ptyd-<user>`, Unix domain socket
    under the data dir. Framed messages reuse the proxy's existing RPC serialisation.
    The pipe is ACL-restricted to the current user.
 3. **Lifetime.** The daemon starts on first terminal, keeps running with no clients, and
    exits when it holds no live PTY and no client for a grace period. A terminal's process
    ends only on `TerminalClose` or when the shell exits.
-4. **Attach.** The proxy sends `Attach{term_id}`; the daemon replies with a grid snapshot
-   (visible screen plus scrollback) then streams output. `term_id` must be stable across
+4. **Attach.** The proxy sends `Attach{term_id}`; the daemon replies with the buffered bytes then
+   streams live output. `term_id` must be stable across
    launches: persist it in the workspace snapshot beside the existing pane record.
 5. **Fallback.** If the daemon cannot start or the pipe is refused, the proxy owns PTYs
    exactly as now. The feature is additive.
@@ -45,6 +47,7 @@ the true scrollback and alternate-screen state.
 
 ## Open risks
 
-- ConPTY resize and grid sync across reattach.
+- A ring buffer can cut an escape sequence in half: start replay at the last full-screen
+  clear or accept a one-frame glitch. ConPTY resize across reattach.
 - Multi-window: one daemon, several apps; define who owns resize.
 - Packaging: the daemon must ship in the MSI and be killed by uninstall.
