@@ -95,3 +95,17 @@ re-instantiated. That is the whole reason `SurfaceId` exists.
   `EditorTabInfo` serialisation untouched.
 - Renaming the `Lapce*` identifiers; that rides along with this refactor rather than
   preceding it.
+
+## Step 5 re-scoped (2026-10-31)
+
+The point of step 5 was that a dock could host a terminal without the terminal being a
+special panel. That is now true in behaviour: the terminal views are mounted once in the
+workbench layer (`terminal_layer_content`), follow a placeholder reported by whichever
+dock or the stage holds them, and move between the bottom dock, the right dock and the
+stage without being rebuilt (palette commands and tab drag).
+
+`PanelKind::Terminal` is deliberately kept as the terminal's placement, visibility and
+focus record inside the existing panel system (saved panel order, picker icons, the
+`Focus::Panel(..)` addressing at about 30 sites). Deleting it would be mechanical churn
+with a real risk of breaking keyboard focus and persisted layouts, for no behaviour
+change. Revisit only if the saved panel order is ever replaced by `DockSet`.
