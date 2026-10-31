@@ -3,8 +3,9 @@ use std::{collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 use alacritty_terminal::{
     Term,
     grid::{Dimensions, Scroll},
+    index::{Column, Direction, Point, Side},
     selection::{Selection, SelectionType},
-    term::{TermMode, test::TermSize},
+    term::{TermMode, search::RegexSearch, test::TermSize},
     vi_mode::ViMotion,
 };
 use anyhow::anyhow;
@@ -776,6 +777,36 @@ impl TerminalData {
             self.common.proxy.dap_stop(dap_id);
         }
         self.common.proxy.terminal_close(self.term_id);
+    }
+
+    /// Find `query` from the current selection (or the top of scrollback) and
+    /// scroll the terminal to the match.
+    pub fn search(&self, query: &str) -> bool {
+        if query.is_empty() {
+            return false;
+        }
+        let Ok(mut regex) = RegexSearch::new(&regex::escape(query)) else {
+            return false;
+        };
+        let raw = self.raw.get_untracked();
+        let mut raw = raw.write();
+        let term = &mut raw.term;
+        let start = Point::new(term.topmost_line(), Column(0));
+        let Some(found) = term.search_next(
+            &mut regex,
+            start,
+            Direction::Right,
+            Side::Left,
+            None,
+        ) else {
+            return false;
+        };
+        term.scroll_to_point(*found.start());
+        let mut selection = Selection::new(SelectionType::Simple, *found.start(), Side::Left);
+        selection.update(*found.end(), Side::Right);
+        selection.include_all();
+        term.selection = Some(selection);
+        true
     }
 }
 

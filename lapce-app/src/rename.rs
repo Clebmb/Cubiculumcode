@@ -31,6 +31,7 @@ pub struct RenameData {
     pub on_workspace: RwSignal<Option<Rc<dyn Fn(WorkspaceId, String)>>>,
     pub project: RwSignal<Option<ProjectId>>,
     pub on_project: RwSignal<Option<Rc<dyn Fn(ProjectId, String)>>>,
+    pub on_search: RwSignal<Option<Rc<dyn Fn(String)>>>,
     pub layout_rect: RwSignal<Rect>,
     pub common: Rc<CommonData>,
 }
@@ -88,6 +89,7 @@ impl RenameData {
         let on_workspace = cx.create_rw_signal(None);
         let project = cx.create_rw_signal(None);
         let on_project = cx.create_rw_signal(None);
+        let on_search = cx.create_rw_signal(None);
         let editor = editors.make_local(cx, common.clone());
         Self {
             active,
@@ -98,6 +100,7 @@ impl RenameData {
             on_workspace,
             project,
             on_project,
+            on_search,
             layout_rect,
             path,
             common,
@@ -119,6 +122,7 @@ impl RenameData {
         self.on_workspace.set(None);
         self.project.set(None);
         self.on_project.set(None);
+        self.on_search.set(None);
         self.path.set(path);
         self.start.set(start);
         self.position.set(position);
@@ -140,6 +144,7 @@ impl RenameData {
         self.on_workspace.set(Some(Rc::new(on_confirm)));
         self.project.set(None);
         self.on_project.set(None);
+        self.on_search.set(None);
         self.active.set(true);
         self.common.focus.set(Focus::Rename);
     }
@@ -158,6 +163,18 @@ impl RenameData {
         self.on_project.set(Some(Rc::new(on_confirm)));
         self.workspace.set(None);
         self.on_workspace.set(None);
+        self.on_search.set(None);
+        self.active.set(true);
+        self.common.focus.set(Focus::Rename);
+    }
+
+    pub fn start_search(&self, on_search: impl Fn(String) + 'static) {
+        self.editor.doc().reload(Rope::from(""), true);
+        self.on_search.set(Some(Rc::new(on_search)));
+        self.workspace.set(None);
+        self.on_workspace.set(None);
+        self.project.set(None);
+        self.on_project.set(None);
         self.active.set(true);
         self.common.focus.set(Focus::Rename);
     }
@@ -181,6 +198,7 @@ impl RenameData {
         self.on_workspace.set(None);
         self.project.set(None);
         self.on_project.set(None);
+        self.on_search.set(None);
         if let Focus::Rename = self.common.focus.get_untracked() {
             self.common.focus.set(Focus::Workbench);
         }
@@ -194,6 +212,11 @@ impl RenameData {
             .with_untracked(|buffer| buffer.to_string());
         let new_name = new_name.trim();
         if !new_name.is_empty() {
+            if let Some(on_search) = self.on_search.get_untracked() {
+                on_search(new_name.to_string());
+                self.cancel();
+                return;
+            }
             if let Some(project) = self.project.get_untracked() {
                 if let Some(on_confirm) = self.on_project.get_untracked() {
                     on_confirm(project, new_name.to_string());

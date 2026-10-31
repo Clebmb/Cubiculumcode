@@ -121,6 +121,11 @@ mode = "i"
 key = "Ctrl+`"
 command = "toggle_terminal_focus"
 
+[[keymaps]]
+key = "Ctrl+F"
+command = "search_terminal"
+when = "terminal_focus"
+
 # ------------------------------------ File Explorer ---------------------------------
 
 [[keymaps]]

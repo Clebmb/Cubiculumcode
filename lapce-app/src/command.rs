@@ -451,6 +451,10 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "next_busy_workspace")]
     NextBusyWorkspace,
 
+    #[strum(message = "Search Terminal")]
+    #[strum(serialize = "search_terminal")]
+    SearchTerminal,
+
     #[strum(message = "Previous Workspace")]
     #[strum(serialize = "previous_workspace")]
     PreviousWorkspace,

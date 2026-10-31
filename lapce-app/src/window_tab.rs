@@ -2035,6 +2035,19 @@ impl WindowTabData {
                 }
             }
             NextBusyWorkspace => self.jump_to_busy_workspace(),
+            SearchTerminal => {
+                let terminal = self.active_terminal();
+                let terminal = terminal.tab_info.with_untracked(|info| {
+                    info.tabs
+                        .get(info.active)
+                        .and_then(|(_, tab)| tab.active_terminal(false))
+                });
+                if let Some(terminal) = terminal {
+                    self.rename.start_search(move |query| {
+                        terminal.search(&query);
+                    });
+                }
+            }
             NextWorkspace => self.cycle_workspace(true),
             PreviousWorkspace => self.cycle_workspace(false),
             ResetLayout => {
@@ -3490,6 +3503,10 @@ impl WindowTabData {
         }
         if self.rename.workspace.get_untracked().is_some()
             || self.rename.project.get_untracked().is_some()
+            || self
+                .rename
+                .on_search
+                .with_untracked(|search| search.is_some())
         {
             return Point::new(12.0, 40.0);
         }
