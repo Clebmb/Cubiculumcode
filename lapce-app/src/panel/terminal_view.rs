@@ -103,6 +103,7 @@ fn terminal_tab_header(
     let icon_width = create_rw_signal(0.0);
     let scroll_size = create_rw_signal(Size::ZERO);
     let workbench_command = window_tab_data.common.workbench_command;
+    let panel_close = window_tab_data.clone();
 
     stack((
         scroll(dyn_stack(
@@ -144,6 +145,7 @@ fn terminal_tab_header(
             )| {
                 let terminal = terminal.clone();
                 let local_terminal = terminal.clone();
+                let panel_close = panel_close.clone();
                 let terminal_tab_id = tab.terminal_tab_id;
 
                 let title = {
@@ -244,7 +246,8 @@ fn terminal_tab_header(
                             clickable_icon(
                                 || LapceIcons::CLOSE,
                                 move || {
-                                    terminal.close_tab(Some(terminal_tab_id));
+                                    panel_close
+                                        .close_terminal_tab(Some(terminal_tab_id));
                                 },
                                 || false,
                                 || false,

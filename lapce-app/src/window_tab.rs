@@ -1999,6 +1999,7 @@ impl WindowTabData {
             CloseTerminalTab => {
                 let terminal = self.active_terminal();
                 terminal.close_tab(None);
+                self.reconcile_terminal_surfaces();
                 if terminal.tab_info.with_untracked(|info| info.tabs.is_empty()) {
                     if self.panel.is_panel_visible(&PanelKind::Terminal) {
                         self.panel.hide_panel(&PanelKind::Terminal);
@@ -2942,13 +2943,16 @@ impl WindowTabData {
             }
             InternalCommand::CloseTerminal { term_id } => {
                 self.active_terminal().close_terminal(&term_id);
+                self.reconcile_terminal_surfaces();
             }
             InternalCommand::ForceCloseTerminal { term_id } => {
                 self.active_terminal().force_close_terminal(&term_id);
+                self.reconcile_terminal_surfaces();
             }
             InternalCommand::ForceCloseTerminalTab { terminal_tab_id } => {
                 let terminal = self.active_terminal();
                 terminal.force_close_tab(terminal_tab_id);
+                self.reconcile_terminal_surfaces();
                 if terminal.tab_info.with_untracked(|info| info.tabs.is_empty()) {
                     if self.panel.is_panel_visible(&PanelKind::Terminal) {
                         self.panel.hide_panel(&PanelKind::Terminal);
@@ -3928,6 +3932,32 @@ impl WindowTabData {
                 if !strip.contains(id) {
                     strip.push(surface);
                 }
+            }
+        });
+    }
+
+    /// Close a terminal tab and immediately remove its dock surface.
+    ///
+    /// The header's close button uses this instead of `TerminalPanelData::close_tab`
+    /// directly. If a confirmation is needed, `close_tab` returns without removing
+    /// the tab; the later `ForceCloseTerminalTab` command reconciles again.
+    pub fn close_terminal_tab(
+        &self,
+        terminal_tab_id: Option<crate::id::TerminalTabId>,
+    ) {
+        self.active_terminal().close_tab(terminal_tab_id);
+        self.reconcile_terminal_surfaces();
+    }
+
+    /// Remove terminal surfaces whose tab has already closed.
+    ///
+    /// Close paths go through here so a workspace strip does not retain a dead tab
+    /// until the next terminal is created.
+    fn reconcile_terminal_surfaces(&self) {
+        let live = self.active_terminal().surface_ids();
+        self.workspaces.update(|workspaces| {
+            if let Some(workspace) = workspaces.active_mut() {
+                workspace.docks_mut().retain_terminal_surfaces(&live);
             }
         });
     }
