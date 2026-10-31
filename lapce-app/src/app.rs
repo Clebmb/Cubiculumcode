@@ -2555,6 +2555,21 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
         .debug_name("Projects Panel")
 }
 
+/// An empty view that reports its window rectangle, for a layer to follow.
+fn slot_placeholder(slot: RwSignal<floem::kurbo::Rect>) -> impl View {
+    empty()
+        .on_move(move |origin| {
+            slot.update(|rect| {
+                *rect = floem::kurbo::Rect::from_origin_size(origin, rect.size());
+            })
+        })
+        .on_resize(move |rect| {
+            slot.update(|slot| {
+                *slot = floem::kurbo::Rect::from_origin_size(slot.origin(), rect.size());
+            })
+        })
+}
+
 fn terminal_layer_content(window_tab_data: Rc<WindowTabData>) -> impl View {
     crate::panel::terminal_view::terminal_panel(window_tab_data)
 }
@@ -2616,23 +2631,61 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
     let center = {
         let window_tab_data = window_tab_data.clone();
         let bottom_height = bottom_height.clone();
+        let in_right = window_tab_data.panel.editor_in_right;
+        let slot = window_tab_data.panel.editor_stage_slot;
         stack((
-            main_split(window_tab_data),
+            slot_placeholder(slot).style(move |s| {
+                s.width_pct(100.0)
+                    .min_height(0.0)
+                    .flex_grow(1.0f32)
+                    .apply_if(in_right.get(), |s| s.hide())
+            }),
             empty().style(move |s| s.width_pct(100.0).height(bottom_height() as f32)),
         ))
-        .on_resize(move |rect| {
-            let width = rect.size().width;
-            if main_split_width.get_untracked() != width {
-                main_split_width.set(width);
-            }
-        })
         .style(|s| s.flex_col().flex_grow(1.0f32).min_width(0.0))
+    };
+
+    // The editor area is mounted once here and follows whichever placeholder (stage or
+    // right dock) currently holds it, so moving it never rebuilds the editors.
+    let editor_layer = {
+        let panel = window_tab_data.panel.clone();
+        let main_split_tab = window_tab_data.clone();
+        container(main_split(main_split_tab))
+            .on_resize(move |rect| {
+                let width = rect.size().width;
+                if main_split_width.get_untracked() != width {
+                    main_split_width.set(width);
+                }
+            })
+            .style(move |s| {
+                let slot = if panel.editor_in_right.get() {
+                    panel.editor_right_slot.get()
+                } else {
+                    panel.editor_stage_slot.get()
+                };
+                let origin = panel.workbench_origin.get();
+                s.absolute()
+                    .inset_left((slot.x0 - origin.x) as f32)
+                    .inset_top((slot.y0 - origin.y) as f32)
+                    .width(slot.width() as f32)
+                    .height(slot.height() as f32)
+                    .z_index(1)
+                    .apply_if(slot.width() < 1.0 || slot.height() < 1.0, |s| s.hide())
+            })
     };
 
     let right = {
         let window_tab_data = window_tab_data.clone();
         let bottom_height = bottom_height.clone();
+        let in_right = window_tab_data.panel.editor_in_right;
+        let right_slot = window_tab_data.panel.editor_right_slot;
         stack((
+            slot_placeholder(right_slot).style(move |s| {
+                s.width_pct(100.0)
+                    .min_height(0.0)
+                    .flex_grow(1.0f32)
+                    .apply_if(!in_right.get(), |s| s.hide())
+            }),
             panel_container_view(window_tab_data, PanelContainerPosition::Right),
             empty().style(move |s| {
                 let reserve = if stage_and_right() {
@@ -2686,6 +2739,7 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         center,
         right,
         bottom,
+        editor_layer,
         terminal_layer,
         window_message_view(messages, config),
     ))

@@ -141,6 +141,10 @@ pub struct PanelData {
     pub terminal_slot: RwSignal<floem::kurbo::Rect>,
     /// Window-relative origin of the workbench the terminal layer is placed in.
     pub workbench_origin: RwSignal<floem::kurbo::Point>,
+    /// Whether the editor area sits in the right dock instead of the stage.
+    pub editor_in_right: RwSignal<bool>,
+    pub editor_stage_slot: RwSignal<floem::kurbo::Rect>,
+    pub editor_right_slot: RwSignal<floem::kurbo::Rect>,
     pub common: Rc<CommonData>,
 }
 
@@ -171,6 +175,9 @@ impl PanelData {
             sections,
             terminal_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             workbench_origin: cx.create_rw_signal(floem::kurbo::Point::ZERO),
+            editor_in_right: cx.create_rw_signal(false),
+            editor_stage_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
+            editor_right_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             common,
         }
     }

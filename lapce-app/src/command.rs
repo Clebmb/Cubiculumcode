@@ -432,6 +432,14 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "toggle_bottom_scope")]
     ToggleBottomScope,
 
+    #[strum(message = "Move Editor to Right Dock")]
+    #[strum(serialize = "move_editor_right")]
+    MoveEditorRight,
+
+    #[strum(message = "Move Editor to Stage")]
+    #[strum(serialize = "move_editor_stage")]
+    MoveEditorStage,
+
     #[strum(message = "Move Terminal to Right Dock")]
     #[strum(serialize = "move_terminal_right")]
     MoveTerminalRight,

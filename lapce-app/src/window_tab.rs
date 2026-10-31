@@ -1119,6 +1119,11 @@ impl WindowTabData {
                     terminal_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
                     workbench_origin: cx
                         .create_rw_signal(floem::kurbo::Point::ZERO),
+                    editor_in_right: cx.create_rw_signal(false),
+                    editor_stage_slot: cx
+                        .create_rw_signal(floem::kurbo::Rect::ZERO),
+                    editor_right_slot: cx
+                        .create_rw_signal(floem::kurbo::Rect::ZERO),
                     common: common.clone(),
                 }
             })
@@ -2311,6 +2316,19 @@ impl WindowTabData {
             }
             NextWorkspace => self.cycle_workspace(true),
             PreviousWorkspace => self.cycle_workspace(false),
+            MoveEditorRight => {
+                if !self
+                    .panel
+                    .is_container_shown(&PanelContainerPosition::Right, false)
+                {
+                    self.panel
+                        .toggle_container_visual(&PanelContainerPosition::Right);
+                }
+                self.panel.editor_in_right.set(true);
+            }
+            MoveEditorStage => {
+                self.panel.editor_in_right.set(false);
+            }
             MoveTerminalRight => {
                 self.panel.move_panel_to_position(
                     PanelKind::Terminal,
