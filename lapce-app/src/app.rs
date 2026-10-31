@@ -283,6 +283,15 @@ impl AppData {
                     .try_update(|windows| windows.remove(&window_id))
                     .unwrap();
                 if let Some(window_data) = window_data {
+                    // A normal close ends the terminal daemon's shells (unless the user
+                    // chose to keep them); state was saved above. Give the proxy thread a
+                    // moment to send the closes before the process exits.
+                    window_data.window_tabs.with_untracked(|tabs| {
+                        for (_, tab) in tabs.iter() {
+                            tab.proxy.shutdown();
+                        }
+                    });
+                    std::thread::sleep(std::time::Duration::from_millis(250));
                     window_data.scope.dispose();
                 }
                 if let Err(err) = db.save_app(self) {

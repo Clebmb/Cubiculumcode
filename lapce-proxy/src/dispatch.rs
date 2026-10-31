@@ -162,6 +162,9 @@ impl ProxyHandler for Dispatcher {
                 self.catalog_rpc.signature_help(request_id, &path, position);
             }
             Shutdown {} => {
+                if let Some(hub) = &self.ptyd {
+                    hub.quit();
+                }
                 self.catalog_rpc.shutdown();
                 for (_, sender) in self.terminals.iter() {
                     sender.send(Msg::Shutdown);

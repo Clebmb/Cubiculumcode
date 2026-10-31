@@ -36,8 +36,26 @@ pub struct DaemonHub {
     known: Mutex<HashSet<u64>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Off,
+    /// Shells survive a crash or forced kill; a normal quit closes them.
+    CloseOnQuit,
+    /// Shells also survive a normal quit.
+    Keep,
+}
+
+/// `PENTACODE_PTYD`: `0` off, `keep` keep shells on quit, anything else (or unset) the default.
+pub fn mode() -> Mode {
+    match std::env::var("PENTACODE_PTYD").as_deref() {
+        Ok("0") => Mode::Off,
+        Ok("keep") | Ok("1") => Mode::Keep,
+        _ => Mode::CloseOnQuit,
+    }
+}
+
 pub fn enabled() -> bool {
-    std::env::var("PENTACODE_PTYD").is_ok_and(|value| value == "1")
+    mode() != Mode::Off
 }
 
 impl DaemonHub {
@@ -149,6 +167,21 @@ impl DaemonHub {
             rows,
         });
         true
+    }
+
+    /// The app is quitting normally: end the shells unless the user chose to keep them.
+    pub fn quit(&self) {
+        if mode() == Mode::Keep {
+            return;
+        }
+        let keys: Vec<u64> = self
+            .keys
+            .lock()
+            .map(|keys| keys.keys().copied().collect())
+            .unwrap_or_default();
+        for key in keys {
+            self.close(key);
+        }
     }
 
     pub fn owns(&self, term_id: TermId) -> Option<u64> {
