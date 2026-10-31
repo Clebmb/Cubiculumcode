@@ -1757,6 +1757,18 @@ impl WindowTabData {
             SwitchProject7 => self.switch_project_index(6),
             SwitchProject8 => self.switch_project_index(7),
             SwitchProject9 => self.switch_project_index(8),
+            ResetLayout => {
+                self.panel.reset_layout();
+                self.capture_active_layout();
+                let terminal = self.active_terminal();
+                terminal.ensure_tab(
+                    self.common
+                        .config
+                        .get_untracked()
+                        .terminal
+                        .get_default_profile(),
+                );
+            }
             ToggleBottomScope => {
                 // State only for now: the bottom dock's width is not laid out from
                 // this value yet, so the choice is saved and restored per workspace.

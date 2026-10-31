@@ -431,6 +431,10 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "toggle_bottom_scope")]
     ToggleBottomScope,
 
+    #[strum(message = "Reset Layout")]
+    #[strum(serialize = "reset_layout")]
+    ResetLayout,
+
     #[strum(message = "Add Workspace to Active Project")]
     #[strum(serialize = "add_workspace")]
     AddWorkspace,

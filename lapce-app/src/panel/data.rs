@@ -63,6 +63,39 @@ pub fn default_panel_order() -> PanelOrder {
     order
 }
 
+fn default_panel_styles() -> im::HashMap<PanelPosition, PanelStyle> {
+    let mut styles = im::HashMap::new();
+    for (position, shown) in [
+        (PanelPosition::LeftTop, true),
+        (PanelPosition::LeftBottom, false),
+        (PanelPosition::BottomLeft, true),
+        (PanelPosition::BottomRight, false),
+        (PanelPosition::RightTop, false),
+        (PanelPosition::RightBottom, false),
+    ] {
+        styles.insert(
+            position,
+            PanelStyle {
+                active: 0,
+                shown,
+                maximized: false,
+            },
+        );
+    }
+    styles
+}
+
+fn default_panel_size() -> PanelSize {
+    PanelSize {
+        left: 250.0,
+        left_split: 0.5,
+        bottom: 300.0,
+        bottom_split: 0.5,
+        right: 250.0,
+        right_split: 0.5,
+    }
+}
+
 #[derive(Clone, Copy, Serialize, Deserialize, Hash, PartialEq, Eq)]
 pub enum PanelSection {
     OpenEditor,
@@ -116,64 +149,8 @@ impl PanelData {
     ) -> Self {
         let panels = cx.create_rw_signal(panels);
 
-        let mut styles = im::HashMap::new();
-        styles.insert(
-            PanelPosition::LeftTop,
-            PanelStyle {
-                active: 0,
-                shown: true,
-                maximized: false,
-            },
-        );
-        styles.insert(
-            PanelPosition::LeftBottom,
-            PanelStyle {
-                active: 0,
-                shown: false,
-                maximized: false,
-            },
-        );
-        styles.insert(
-            PanelPosition::BottomLeft,
-            PanelStyle {
-                active: 0,
-                shown: true,
-                maximized: false,
-            },
-        );
-        styles.insert(
-            PanelPosition::BottomRight,
-            PanelStyle {
-                active: 0,
-                shown: false,
-                maximized: false,
-            },
-        );
-        styles.insert(
-            PanelPosition::RightTop,
-            PanelStyle {
-                active: 0,
-                shown: false,
-                maximized: false,
-            },
-        );
-        styles.insert(
-            PanelPosition::RightBottom,
-            PanelStyle {
-                active: 0,
-                shown: false,
-                maximized: false,
-            },
-        );
-        let styles = cx.create_rw_signal(styles);
-        let size = cx.create_rw_signal(PanelSize {
-            left: 250.0,
-            left_split: 0.5,
-            bottom: 300.0,
-            bottom_split: 0.5,
-            right: 250.0,
-            right_split: 0.5,
-        });
+        let styles = cx.create_rw_signal(default_panel_styles());
+        let size = cx.create_rw_signal(default_panel_size());
         let sections = cx.create_rw_signal(
             sections
                 .into_iter()
@@ -213,6 +190,24 @@ impl PanelData {
         self.panels.set(ensure_projects_panel(info.panels.clone()));
         self.styles.set(info.styles.clone());
         self.size.set(info.size.clone());
+    }
+
+    /// The layout a fresh window starts with.
+    pub fn default_info() -> PanelInfo {
+        PanelInfo {
+            panels: default_panel_order(),
+            styles: default_panel_styles(),
+            size: default_panel_size(),
+            sections: im::HashMap::new(),
+        }
+    }
+
+    /// Restore the default panel layout without rebuilding any view.
+    pub fn reset_layout(&self) {
+        let info = Self::default_info();
+        self.panels.set(info.panels);
+        self.styles.set(info.styles);
+        self.size.set(info.size);
     }
 
     pub fn is_container_shown(
