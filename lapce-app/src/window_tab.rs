@@ -220,6 +220,8 @@ pub struct WindowTabData {
     pub common: Rc<CommonData>,
     pub projects: RwSignal<ProjectManager>,
     pub workspaces: RwSignal<WorkspaceSet>,
+    /// Increments on throttled terminal output, so autosave captures recent scrollback.
+    pub terminal_activity: RwSignal<u64>,
     /// Workspaces whose terminals produced output while another workspace was visible.
     pub busy_workspaces: RwSignal<im::HashMap<WorkspaceId, bool>>,
     /// Workspaces whose terminals rang the bell while another workspace was visible.
@@ -1079,9 +1081,11 @@ impl WindowTabData {
         );
 
         let notification = create_signal_from_channel(term_notification_rx);
+        let terminal_activity = cx.create_rw_signal(0u64);
         {
             let notification = notification;
             let terminals = terminals;
+            let terminal_activity = terminal_activity;
             cx.create_effect(move |_| {
                 notification.with(|notification| {
                     if let Some(notification) = notification.as_ref() {
@@ -1122,8 +1126,12 @@ impl WindowTabData {
                                     panels.set_prompt_mark(term_id, *offset);
                                 });
                             }
-                            TermNotification::Activity { .. }
-                            | TermNotification::Bell { .. } => {}
+                            TermNotification::Activity { .. } => {
+                                terminal_activity.update(|revision| {
+                                    *revision = revision.wrapping_add(1);
+                                });
+                            }
+                            TermNotification::Bell { .. } => {}
                         }
                     }
                 });
@@ -1264,6 +1272,7 @@ impl WindowTabData {
             messages: cx.create_rw_signal(Vec::new()),
             projects: cx.create_rw_signal(projects),
             workspaces: cx.create_rw_signal(workspaces),
+            terminal_activity,
             busy_workspaces,
             waiting_workspaces,
             all_disabled_volts: all_disabled_volts.clone(),
@@ -1283,6 +1292,7 @@ impl WindowTabData {
             cx.create_effect(move |_| {
                 data.projects.track();
                 data.workspaces.track();
+                data.terminal_activity.track();
                 data.panel.panels.track();
                 data.panel.styles.track();
                 data.panel.size.track();
