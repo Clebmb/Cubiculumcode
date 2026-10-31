@@ -2633,12 +2633,21 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         let bottom_height = bottom_height.clone();
         let in_right = window_tab_data.panel.editor_in_right;
         let slot = window_tab_data.panel.editor_stage_slot;
+        let terminal_in_stage = window_tab_data.panel.terminal_in_stage;
+        let terminal_stage_slot = window_tab_data.panel.terminal_stage_slot;
         stack((
             slot_placeholder(slot).style(move |s| {
                 s.width_pct(100.0)
                     .min_height(0.0)
                     .flex_grow(1.0f32)
                     .apply_if(in_right.get(), |s| s.hide())
+            }),
+            slot_placeholder(terminal_stage_slot).style(move |s| {
+                s.width_pct(100.0)
+                    .min_height(0.0)
+                    .flex_grow(1.0f32)
+                    .border_top(1.0)
+                    .apply_if(!terminal_in_stage.get(), |s| s.hide())
             }),
             empty().style(move |s| s.width_pct(100.0).height(bottom_height() as f32)),
         ))
@@ -2719,10 +2728,12 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
     // The terminal views live here, once, and follow the placeholder the docks report.
     let terminal_layer = {
         let slot = window_tab_data.panel.terminal_slot;
+        let in_stage = window_tab_data.panel.terminal_in_stage;
+        let stage_slot = window_tab_data.panel.terminal_stage_slot;
         let origin = window_tab_data.panel.workbench_origin;
         let terminal_tab = window_tab_data.clone();
         container(terminal_layer_content(terminal_tab)).style(move |s| {
-            let slot = slot.get();
+            let slot = if in_stage.get() { stage_slot.get() } else { slot.get() };
             let origin = origin.get();
             s.absolute()
                 .inset_left((slot.x0 - origin.x) as f32)

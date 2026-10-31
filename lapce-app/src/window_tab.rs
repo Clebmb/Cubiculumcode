@@ -1120,6 +1120,9 @@ impl WindowTabData {
                     workbench_origin: cx
                         .create_rw_signal(floem::kurbo::Point::ZERO),
                     editor_in_right: cx.create_rw_signal(false),
+                    terminal_in_stage: cx.create_rw_signal(false),
+                    terminal_stage_slot: cx
+                        .create_rw_signal(floem::kurbo::Rect::ZERO),
                     editor_stage_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
                     editor_right_slot: cx
@@ -2329,7 +2332,12 @@ impl WindowTabData {
             MoveEditorStage => {
                 self.panel.editor_in_right.set(false);
             }
+            MoveTerminalStage => {
+                self.panel.terminal_in_stage.set(true);
+                self.common.focus.set(Focus::Panel(PanelKind::Terminal));
+            }
             MoveTerminalRight => {
+                self.panel.terminal_in_stage.set(false);
                 self.panel.move_panel_to_position(
                     PanelKind::Terminal,
                     &crate::panel::position::PanelPosition::RightTop,
@@ -2338,6 +2346,7 @@ impl WindowTabData {
                 self.capture_active_layout();
             }
             MoveTerminalBottom => {
+                self.panel.terminal_in_stage.set(false);
                 self.panel.move_panel_to_position(
                     PanelKind::Terminal,
                     &crate::panel::position::PanelPosition::BottomLeft,
