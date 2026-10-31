@@ -40,6 +40,7 @@ pub fn status(
     let editor = window_tab_data.main_split.active_editor;
     let panel = window_tab_data.panel.clone();
     let palette = window_tab_data.palette.clone();
+    let busy_workspaces = window_tab_data.busy_workspaces;
     let diagnostic_count = create_memo(move |_| {
         let mut errors = 0;
         let mut warnings = 0;
@@ -226,6 +227,39 @@ pub fn status(
                 })
             },
             progress_view(config, progresses),
+            {
+                let busy_count = create_memo(move |_| {
+                    busy_workspaces
+                        .get()
+                        .values()
+                        .filter(|busy| **busy)
+                        .count()
+                });
+                label(move || format!("{} busy", busy_count.get()))
+                    .on_click_stop(move |_| {
+                        workbench_command
+                            .send(LapceWorkbenchCommand::NextBusyWorkspace);
+                    })
+                    .style(move |s| {
+                        s.display(if busy_count.get() == 0 {
+                            Display::None
+                        } else {
+                            Display::Flex
+                        })
+                        .height_pct(100.0)
+                        .padding_horiz(10.0)
+                        .items_center()
+                        .color(config.get().color(LapceColor::STATUS_FOREGROUND))
+                        .selectable(false)
+                        .hover(|s| {
+                            s.cursor(CursorStyle::Pointer).background(
+                                config
+                                    .get()
+                                    .color(LapceColor::PANEL_HOVERED_BACKGROUND),
+                            )
+                        })
+                    })
+            },
         ))
         .style(|s| {
             s.height_pct(100.0)
