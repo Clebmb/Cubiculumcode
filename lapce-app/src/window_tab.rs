@@ -1036,6 +1036,16 @@ impl WindowTabData {
 
         let terminal =
             TerminalPanelData::new(workspace.clone(), common.clone(), main_split.clone());
+        if let Some(info) = workspace_info
+            .as_ref()
+            .filter(|info| info.projects.is_empty())
+        {
+            terminal.restore_tabs(
+                &info.window_terminals,
+                info.window_active_terminal,
+                None,
+            );
+        }
         let terminals = cx.create_rw_signal(TerminalPanels::new(terminal.clone()));
         if let Some(workspace_info) = workspace_info.as_ref() {
             terminal.debug.breakpoints.set(
@@ -3446,6 +3456,13 @@ impl WindowTabData {
 
     pub fn workspace_info(&self) -> WorkspaceInfo {
         self.capture_active_layout();
+        let window_terminals =
+            if self.workspaces.with_untracked(|set| set.workspaces().is_empty()) {
+                let (tabs, active) = self.terminal.snapshot_tabs();
+                (tabs, active)
+            } else {
+                (Vec::new(), 0)
+            };
         let main_split_data = self
             .main_split
             .splits
@@ -3502,6 +3519,8 @@ impl WindowTabData {
                     })
                     .collect()
             },
+            window_terminals: window_terminals.0,
+            window_active_terminal: window_terminals.1,
             active_project: {
                 let manager = self.projects.get_untracked();
                 manager.active_id().and_then(|id| {

@@ -282,6 +282,11 @@ pub struct WorkspaceInfo {
     /// Workspaces in `WorkspaceSet` order, so `active_workspace` can index them.
     #[serde(default)]
     pub workspaces: Vec<WorkspaceSnapshot>,
+    /// The window fallback panel's tabs, used when there is no project model.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub window_terminals: Vec<TerminalTabSnapshot>,
+    #[serde(default)]
+    pub window_active_terminal: usize,
     #[serde(default)]
     pub active_project: Option<usize>,
     #[serde(default)]
