@@ -535,10 +535,6 @@ impl WindowTabData {
                         tab.close_workspace(workspace);
                     }),
                 },
-                AlertButton {
-                    text: "Cancel".to_string(),
-                    action: Rc::new(move || alert.set(false)),
-                },
             ],
         );
     }
@@ -559,10 +555,6 @@ impl WindowTabData {
                         alert.set(false);
                         tab.close_project(project);
                     }),
-                },
-                AlertButton {
-                    text: "Cancel".to_string(),
-                    action: Rc::new(move || alert.set(false)),
                 },
             ],
         );
