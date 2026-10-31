@@ -484,10 +484,9 @@ impl TerminalData {
         let mut profile = profile.unwrap_or_default();
 
         if profile.workdir.is_none() {
-            profile.workdir = url::Url::from_file_path(
-                workspace.path.as_ref().cloned().unwrap_or_default(),
-            )
-            .ok();
+            if let Some(workdir) = terminal_workdir(workspace) {
+                profile.workdir = url::Url::from_file_path(workdir).ok();
+            }
         }
 
         let exp_run_debug = run_debug
@@ -1006,6 +1005,14 @@ fn search_start(
     }
 }
 
+fn terminal_workdir(workspace: &LapceWorkspace) -> Option<PathBuf> {
+    workspace.path.clone().or_else(|| {
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+    })
+}
+
 fn title_for_cwd(cwd: &PathBuf) -> String {
     cwd.file_name()
         .and_then(|name| name.to_str())
@@ -1162,6 +1169,18 @@ mod tests {
         assert!(!TerminalStatus::Idle.needs_close_confirmation());
         assert!(!TerminalStatus::Done.needs_close_confirmation());
         assert!(!TerminalStatus::Exited.needs_close_confirmation());
+    }
+
+    #[test]
+    fn terminal_workdir_prefers_the_workspace_path() {
+        let workspace = LapceWorkspace {
+            path: Some(PathBuf::from("C:/src")),
+            ..Default::default()
+        };
+        assert_eq!(
+            terminal_workdir(&workspace),
+            Some(PathBuf::from("C:/src"))
+        );
     }
 
     #[test]
