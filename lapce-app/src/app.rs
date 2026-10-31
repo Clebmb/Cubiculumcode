@@ -2238,6 +2238,7 @@ struct RailRow {
     heading: bool,
     active: bool,
     busy: bool,
+    waiting: bool,
     key: (u8, u64),
     project: ProjectId,
     workspace: Option<WorkspaceId>,
@@ -2256,11 +2257,13 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let add_tab = window_tab_data.clone();
     let config = window_tab_data.common.config;
     let busy = window_tab_data.busy_workspaces;
+    let waiting = window_tab_data.waiting_workspaces;
 
     let rows = create_memo(move |_| {
         let manager = projects.get();
         let set = workspaces.get();
         let busy = busy.get();
+        let waiting = waiting.get();
         let active_workspace = set.active_id();
         let mut rows = Vec::new();
         for project in manager.projects() {
@@ -2269,6 +2272,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 heading: true,
                 active: manager.active_id() == Some(project.id()),
                 busy: false,
+                waiting: false,
                 key: (0, project.id().raw()),
                 project: project.id(),
                 workspace: None,
@@ -2283,6 +2287,8 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     heading: false,
                     active: active_workspace == Some(workspace.id()),
                     busy: busy.get(&workspace.id()).copied().unwrap_or(false)
+                        && active_workspace != Some(workspace.id()),
+                    waiting: waiting.contains(&workspace.id())
                         && active_workspace != Some(workspace.id()),
                     key: (1, workspace.id().raw()),
                     project: project.id(),
@@ -2304,12 +2310,13 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 heading,
                 active,
                 busy,
+                waiting,
                 project,
                 workspace,
                 ..
             } = row;
             container(label(move || {
-                if busy {
+                if waiting || busy {
                     format!("{name}  •")
                 } else {
                     name.clone()
@@ -2321,7 +2328,11 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     s.padding_horiz(10.0)
                         .padding_vert(if heading { 6.0 } else { 4.0 })
                         .font_size(if heading { font * 0.85 } else { font })
-                        .color(config.color(LapceColor::PANEL_FOREGROUND))
+                        .color(if waiting {
+                            config.color(LapceColor::LAPCE_WARN)
+                        } else {
+                            config.color(LapceColor::PANEL_FOREGROUND)
+                        })
                         .apply_if(active && !heading, |s| {
                             s.background(config.color(LapceColor::PANEL_BACKGROUND))
                         })

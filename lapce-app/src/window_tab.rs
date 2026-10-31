@@ -219,6 +219,8 @@ pub struct WindowTabData {
     pub workspaces: RwSignal<WorkspaceSet>,
     /// Workspaces whose terminals produced output while another workspace was visible.
     pub busy_workspaces: RwSignal<im::HashMap<WorkspaceId, bool>>,
+    /// Workspaces whose terminals rang the bell while another workspace was visible.
+    pub waiting_workspaces: RwSignal<im::HashSet<WorkspaceId>>,
     /// Disabled volts for this workspace, kept so later projects can spawn a proxy.
     pub all_disabled_volts: Vec<lapce_rpc::plugin::VoltID>,
 }
@@ -381,6 +383,9 @@ impl WindowTabData {
         self.busy_workspaces.update(|busy| {
             busy.remove(&workspace);
         });
+        self.waiting_workspaces.update(|waiting| {
+            waiting.remove(&workspace);
+        });
 
         if let Some(previous) = previous.filter(|previous| *previous != workspace) {
             let info = self.panel.panel_info();
@@ -454,7 +459,7 @@ impl WindowTabData {
         self.activate_workspace(ids[next]);
     }
 
-    /// Jump to the next workspace with terminal activity, wrapping at the end.
+    /// Jump to the next workspace waiting on the user, then busy, wrapping at the end.
     pub fn jump_to_busy_workspace(&self) {
         let order = self.workspaces.with_untracked(|set| {
             set.workspaces()
@@ -465,6 +470,9 @@ impl WindowTabData {
         if order.is_empty() {
             return;
         }
+        let waiting = self
+            .waiting_workspaces
+            .with_untracked(|waiting| waiting.clone());
         let busy = self
             .busy_workspaces
             .with_untracked(|busy| busy.clone());
@@ -473,10 +481,17 @@ impl WindowTabData {
             .and_then(|id| order.iter().position(|candidate| *candidate == id))
             .map(|index| index + 1)
             .unwrap_or(0);
-        let target = (0..order.len())
+        let candidates = (0..order.len())
             .map(|offset| order[(start + offset) % order.len()])
-            .find(|id| {
-                Some(*id) != active && busy.get(id).copied().unwrap_or(false)
+            .collect::<Vec<_>>();
+        let target = candidates
+            .iter()
+            .copied()
+            .find(|id| Some(*id) != active && waiting.contains(id))
+            .or_else(|| {
+                candidates.iter().copied().find(|id| {
+                    Some(*id) != active && busy.get(id).copied().unwrap_or(false)
+                })
             });
         if let Some(target) = target {
             self.activate_workspace(target);
@@ -515,6 +530,9 @@ impl WindowTabData {
         });
         self.busy_workspaces.update(|busy| {
             busy.remove(&workspace);
+        });
+        self.waiting_workspaces.update(|waiting| {
+            waiting.remove(&workspace);
         });
     }
 
@@ -571,6 +589,11 @@ impl WindowTabData {
         self.busy_workspaces.update(|busy| {
             for id in &ids {
                 busy.remove(id);
+            }
+        });
+        self.waiting_workspaces.update(|waiting| {
+            for id in &ids {
+                waiting.remove(id);
             }
         });
         self.projects.update(|manager| {
@@ -1136,6 +1159,7 @@ impl WindowTabData {
         let layouts = cx.create_rw_signal(restored_layouts);
 
         let busy_workspaces = cx.create_rw_signal(im::HashMap::new());
+        let waiting_workspaces = cx.create_rw_signal(im::HashSet::new());
         let window_tab_data = Self {
             scope: cx,
             window_tab_id: WindowTabId::next(),
@@ -1171,6 +1195,7 @@ impl WindowTabData {
             projects: cx.create_rw_signal(projects),
             workspaces: cx.create_rw_signal(workspaces),
             busy_workspaces,
+            waiting_workspaces,
             all_disabled_volts: all_disabled_volts.clone(),
             common,
         };
@@ -1182,10 +1207,11 @@ impl WindowTabData {
             let window_tab_data = window_tab_data.clone();
             cx.create_effect(move |_| {
                 notification.with(|notification| {
-                    if let Some(
-                        TermNotification::Activity { term_id }
-                        | TermNotification::Bell { term_id },
-                    ) = notification.as_ref()
+                    let (term_id, waiting) = match notification.as_ref() {
+                        Some(TermNotification::Activity { term_id }) => (term_id, false),
+                        Some(TermNotification::Bell { term_id }) => (term_id, true),
+                        _ => return,
+                    };
                     {
                         let workspace = window_tab_data
                             .terminals
@@ -1203,6 +1229,11 @@ impl WindowTabData {
                         window_tab_data.busy_workspaces.update(|busy| {
                             busy.insert(workspace, true);
                         });
+                        if waiting {
+                            window_tab_data.waiting_workspaces.update(|waiting| {
+                                waiting.insert(workspace);
+                            });
+                        }
                     }
                 });
             });

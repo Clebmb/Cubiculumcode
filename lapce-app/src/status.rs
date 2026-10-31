@@ -41,6 +41,7 @@ pub fn status(
     let panel = window_tab_data.panel.clone();
     let palette = window_tab_data.palette.clone();
     let busy_workspaces = window_tab_data.busy_workspaces;
+    let waiting_workspaces = window_tab_data.waiting_workspaces;
     let diagnostic_count = create_memo(move |_| {
         let mut errors = 0;
         let mut warnings = 0;
@@ -228,6 +229,7 @@ pub fn status(
             },
             progress_view(config, progresses),
             {
+                let waiting_count = create_memo(move |_| waiting_workspaces.get().len());
                 let busy_count = create_memo(move |_| {
                     busy_workspaces
                         .get()
@@ -235,21 +237,34 @@ pub fn status(
                         .filter(|busy| **busy)
                         .count()
                 });
-                label(move || format!("{} busy", busy_count.get()))
+                label(move || {
+                    let waiting = waiting_count.get();
+                    if waiting > 0 {
+                        format!("{waiting} waiting")
+                    } else {
+                        format!("{} busy", busy_count.get())
+                    }
+                })
                     .on_click_stop(move |_| {
                         workbench_command
                             .send(LapceWorkbenchCommand::NextBusyWorkspace);
                     })
                     .style(move |s| {
-                        s.display(if busy_count.get() == 0 {
-                            Display::None
-                        } else {
-                            Display::Flex
-                        })
+                        s.display(
+                            if waiting_count.get() == 0 && busy_count.get() == 0 {
+                                Display::None
+                            } else {
+                                Display::Flex
+                            },
+                        )
                         .height_pct(100.0)
                         .padding_horiz(10.0)
                         .items_center()
-                        .color(config.get().color(LapceColor::STATUS_FOREGROUND))
+                        .color(if waiting_count.get() > 0 {
+                            config.get().color(LapceColor::LAPCE_WARN)
+                        } else {
+                            config.get().color(LapceColor::STATUS_FOREGROUND)
+                        })
                         .selectable(false)
                         .hover(|s| {
                             s.cursor(CursorStyle::Pointer).background(
