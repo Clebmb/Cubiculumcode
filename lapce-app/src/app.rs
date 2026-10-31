@@ -2345,30 +2345,116 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
         .debug_name("Projects Panel")
 }
 
+/// The workbench is one tree that is built once. The bottom dock's scope only changes
+/// styles: the bottom panel is a single absolutely placed node, and the stage and right
+/// columns each reserve its height. Rebuilding these views would dispose the terminal
+/// scopes (`terminal_view.rs`), so see `docs/layout.md`.
 fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
     let workbench_size = window_tab_data.common.workbench_size;
     let main_split_width = window_tab_data.main_split.width;
+    let messages = window_tab_data.messages;
+    let config = window_tab_data.common.config;
+    let workspaces = window_tab_data.workspaces;
+    let panel = window_tab_data.panel.clone();
+
+    // Pixel sizes of the panels around the bottom dock, read by the style closures.
+    let left_width = {
+        let panel = panel.clone();
+        move || {
+            if panel.is_container_shown(&PanelContainerPosition::Left, true) {
+                panel.size.with(|s| s.left)
+            } else {
+                0.0
+            }
+        }
+    };
+    let right_width = {
+        let panel = panel.clone();
+        move || {
+            if panel.is_container_shown(&PanelContainerPosition::Right, true) {
+                panel.size.with(|s| s.right)
+            } else {
+                0.0
+            }
+        }
+    };
+    let bottom_height = {
+        let panel = panel.clone();
+        move || {
+            if !panel.is_container_shown(&PanelContainerPosition::Bottom, true) {
+                0.0
+            } else if panel.panel_bottom_maximized(true) {
+                workbench_size.get().height
+            } else {
+                panel.size.with(|s| s.bottom)
+            }
+        }
+    };
+    let stage_and_right = move || {
+        workspaces.with(|set| {
+            set.active()
+                .map(|workspace| workspace.docks().bottom_scope())
+                .unwrap_or(crate::surface::BottomScope::StageAndRight)
+                == crate::surface::BottomScope::StageAndRight
+        })
+    };
+
+    let center = {
+        let window_tab_data = window_tab_data.clone();
+        let bottom_height = bottom_height.clone();
+        stack((
+            main_split(window_tab_data),
+            empty().style(move |s| s.width_pct(100.0).height(bottom_height() as f32)),
+        ))
+        .on_resize(move |rect| {
+            let width = rect.size().width;
+            if main_split_width.get_untracked() != width {
+                main_split_width.set(width);
+            }
+        })
+        .style(|s| s.flex_col().flex_grow(1.0f32).min_width(0.0))
+    };
+
+    let right = {
+        let window_tab_data = window_tab_data.clone();
+        let bottom_height = bottom_height.clone();
+        stack((
+            panel_container_view(window_tab_data, PanelContainerPosition::Right),
+            empty().style(move |s| {
+                let reserve = if stage_and_right() {
+                    bottom_height()
+                } else {
+                    0.0
+                };
+                s.height(reserve as f32)
+            }),
+        ))
+        .style(|s| s.flex_col().height_pct(100.0))
+    };
+
+    // Under `StageOnly` the bottom panel ends where the right column starts; under
+    // `StageAndRight` it runs the full width.
+    let bottom = {
+        let window_tab_data = window_tab_data.clone();
+        container(panel_container_view(
+            window_tab_data,
+            PanelContainerPosition::Bottom,
+        ))
+        .style(move |s| {
+            s.absolute()
+                .inset_left(left_width())
+                .inset_right(if stage_and_right() { 0.0 } else { right_width() })
+                .inset_bottom(0.0)
+                .height(bottom_height() as f32)
+        })
+    };
+
     stack((
         panel_container_view(window_tab_data.clone(), PanelContainerPosition::Left),
-        {
-            let window_tab_data = window_tab_data.clone();
-            stack((
-                main_split(window_tab_data.clone()),
-                panel_container_view(
-                    window_tab_data,
-                    PanelContainerPosition::Bottom,
-                ),
-            ))
-            .on_resize(move |rect| {
-                let width = rect.size().width;
-                if main_split_width.get_untracked() != width {
-                    main_split_width.set(width);
-                }
-            })
-            .style(|s| s.flex_col().flex_grow(1.0f32))
-        },
-        panel_container_view(window_tab_data.clone(), PanelContainerPosition::Right),
-        window_message_view(window_tab_data.messages, window_tab_data.common.config),
+        center,
+        right,
+        bottom,
+        window_message_view(messages, config),
     ))
     .on_resize(move |rect| {
         let size = rect.size();
@@ -2376,7 +2462,7 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
             workbench_size.set(size);
         }
     })
-    .style(move |s| s.size_full())
+    .style(move |s| s.size_full().flex_row())
     .debug_name("Workbench")
 }
 

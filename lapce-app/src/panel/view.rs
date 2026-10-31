@@ -429,7 +429,7 @@ pub fn panel_container_view(
                     .apply_if(!is_maximized, |s| {
                         s.border_top(1.0).height(size as f32)
                     })
-                    .apply_if(is_maximized, |s| s.flex_grow(1.0f32))
+                    .apply_if(is_maximized, |s| s.height_pct(100.0))
             })
             .apply_if(position == PanelContainerPosition::Left, |s| {
                 s.border_right(1.0)
@@ -438,9 +438,10 @@ pub fn panel_container_view(
                     .background(config.color(LapceColor::PANEL_BACKGROUND))
             })
             .apply_if(position == PanelContainerPosition::Right, |s| {
+                // Fills the right column, which leaves room for the bottom reserve.
                 s.border_left(1.0)
                     .width(size as f32)
-                    .height_pct(100.0)
+                    .flex_grow(1.0f32)
                     .background(config.color(LapceColor::PANEL_BACKGROUND))
             })
             .apply_if(!is_bottom, |s| s.flex_col())
