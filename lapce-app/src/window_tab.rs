@@ -217,6 +217,8 @@ pub struct WindowTabData {
     pub common: Rc<CommonData>,
     pub projects: RwSignal<ProjectManager>,
     pub workspaces: RwSignal<WorkspaceSet>,
+    /// Workspaces whose terminals produced output while another workspace was visible.
+    pub busy_workspaces: RwSignal<im::HashMap<WorkspaceId, bool>>,
     /// Disabled volts for this workspace, kept so later projects can spawn a proxy.
     pub all_disabled_volts: Vec<lapce_rpc::plugin::VoltID>,
 }
@@ -376,6 +378,9 @@ impl WindowTabData {
         }
         let project = set.get(workspace).map(|workspace| workspace.project());
         self.workspaces.set(set);
+        self.busy_workspaces.update(|busy| {
+            busy.remove(&workspace);
+        });
 
         if let Some(previous) = previous.filter(|previous| *previous != workspace) {
             let info = self.panel.panel_info();
@@ -479,6 +484,9 @@ impl WindowTabData {
         self.terminals.update(|panels| {
             panels.remove(workspace);
         });
+        self.busy_workspaces.update(|busy| {
+            busy.remove(&workspace);
+        });
     }
 
     /// Close a project and every workspace in it.
@@ -529,6 +537,11 @@ impl WindowTabData {
         self.terminals.update(|panels| {
             for id in &ids {
                 panels.remove(*id);
+            }
+        });
+        self.busy_workspaces.update(|busy| {
+            for id in &ids {
+                busy.remove(id);
             }
         });
         self.projects.update(|manager| {
@@ -959,8 +972,9 @@ impl WindowTabData {
             proxy.core_rpc.clone(),
         );
 
+        let notification = create_signal_from_channel(term_notification_rx);
         {
-            let notification = create_signal_from_channel(term_notification_rx);
+            let notification = notification;
             let terminals = terminals;
             cx.create_effect(move |_| {
                 notification.with(|notification| {
@@ -977,6 +991,7 @@ impl WindowTabData {
                             TermNotification::RequestPaint => {
                                 view_id.get_untracked().request_paint();
                             }
+                            TermNotification::Activity { .. } => {}
                         }
                     }
                 });
@@ -1071,6 +1086,7 @@ impl WindowTabData {
 
         let layouts = cx.create_rw_signal(restored_layouts);
 
+        let busy_workspaces = cx.create_rw_signal(im::HashMap::new());
         let window_tab_data = Self {
             scope: cx,
             window_tab_id: WindowTabId::next(),
@@ -1105,12 +1121,41 @@ impl WindowTabData {
             messages: cx.create_rw_signal(Vec::new()),
             projects: cx.create_rw_signal(projects),
             workspaces: cx.create_rw_signal(workspaces),
+            busy_workspaces,
             all_disabled_volts: all_disabled_volts.clone(),
             common,
         };
 
         window_tab_data.ensure_active_terminal();
         window_tab_data.restore_active_layout();
+
+        {
+            let window_tab_data = window_tab_data.clone();
+            cx.create_effect(move |_| {
+                notification.with(|notification| {
+                    if let Some(TermNotification::Activity { term_id }) =
+                        notification.as_ref()
+                    {
+                        let workspace = window_tab_data
+                            .terminals
+                            .with_untracked(|panels| panels.workspace_for_term(term_id));
+                        let Some(workspace) = workspace else {
+                            return;
+                        };
+                        if window_tab_data
+                            .workspaces
+                            .with_untracked(|set| set.active_id())
+                            == Some(workspace)
+                        {
+                            return;
+                        }
+                        window_tab_data.busy_workspaces.update(|busy| {
+                            busy.insert(workspace, true);
+                        });
+                    }
+                });
+            });
+        }
 
         {
             // Keep every workspace's bottom strip in step with its terminal panel.

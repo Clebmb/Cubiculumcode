@@ -16,6 +16,7 @@ use super::raw::RawTerminal;
 pub enum TermNotification {
     SetTitle { term_id: TermId, title: String },
     RequestPaint,
+    Activity { term_id: TermId },
 }
 
 pub enum TermEvent {
@@ -29,6 +30,7 @@ pub fn terminal_update_process(
     term_notification_tx: Sender<TermNotification>,
 ) {
     let mut terminals = HashMap::new();
+    let mut last_activity: HashMap<TermId, Instant> = HashMap::new();
     let mut last_redraw = Instant::now();
     let mut last_event = None;
     loop {
@@ -43,12 +45,24 @@ pub fn terminal_update_process(
         match event {
             TermEvent::CloseTerminal => {
                 terminals.remove(&term_id);
+                last_activity.remove(&term_id);
             }
             TermEvent::NewTerminal(raw) => {
                 terminals.insert(term_id, raw);
             }
             TermEvent::UpdateContent(content) => {
                 if let Some(raw) = terminals.get(&term_id) {
+                    if last_activity
+                        .get(&term_id)
+                        .map_or(true, |last| last.elapsed().as_millis() > 500)
+                    {
+                        last_activity.insert(term_id, Instant::now());
+                        if let Err(err) = term_notification_tx
+                            .send(TermNotification::Activity { term_id })
+                        {
+                            tracing::error!("{:?}", err);
+                        }
+                    }
                     {
                         raw.write().update_content(content);
                     }

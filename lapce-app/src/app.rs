@@ -2237,6 +2237,7 @@ struct RailRow {
     name: String,
     heading: bool,
     active: bool,
+    busy: bool,
     key: (u8, u64),
     project: ProjectId,
     workspace: Option<WorkspaceId>,
@@ -2254,10 +2255,12 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let panel_tab = window_tab_data.clone();
     let add_tab = window_tab_data.clone();
     let config = window_tab_data.common.config;
+    let busy = window_tab_data.busy_workspaces;
 
     let rows = create_memo(move |_| {
         let manager = projects.get();
         let set = workspaces.get();
+        let busy = busy.get();
         let active_workspace = set.active_id();
         let mut rows = Vec::new();
         for project in manager.projects() {
@@ -2265,6 +2268,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 name: project.name().to_string(),
                 heading: true,
                 active: manager.active_id() == Some(project.id()),
+                busy: false,
                 key: (0, project.id().raw()),
                 project: project.id(),
                 workspace: None,
@@ -2278,6 +2282,8 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     name: workspace.name().to_string(),
                     heading: false,
                     active: active_workspace == Some(workspace.id()),
+                    busy: busy.get(&workspace.id()).copied().unwrap_or(false)
+                        && active_workspace != Some(workspace.id()),
                     key: (1, workspace.id().raw()),
                     project: project.id(),
                     workspace: Some(workspace.id()),
@@ -2297,11 +2303,18 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 name,
                 heading,
                 active,
+                busy,
                 project,
                 workspace,
                 ..
             } = row;
-            container(label(move || name.clone()))
+            container(label(move || {
+                if busy {
+                    format!("{name}  •")
+                } else {
+                    name.clone()
+                }
+            }))
                 .style(move |s| {
                     let config = config.get();
                     let font = config.ui.font_size() as f32;

@@ -95,6 +95,14 @@ impl TerminalPanels {
         self.by_workspace.iter().map(|(id, panel)| (*id, panel))
     }
 
+    /// The workspace that owns `term_id`, used to mark activity in the rail.
+    pub fn workspace_for_term(&self, term_id: &TermId) -> Option<WorkspaceId> {
+        self.by_workspace
+            .iter()
+            .find(|(_, panel)| panel.get_terminal(term_id).is_some())
+            .map(|(id, _)| *id)
+    }
+
     /// The panel for `workspace`, created on first activation.
     ///
     /// Creation is lazy so a launch with several restored workspaces starts one shell
