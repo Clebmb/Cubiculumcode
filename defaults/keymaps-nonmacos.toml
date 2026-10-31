@@ -400,3 +400,7 @@ command = "next_workspace"
 [[keymaps]]
 key = "ctrl+pageup"
 command = "previous_workspace"
+
+[[keymaps]]
+key = "ctrl+shift+a"
+command = "next_busy_workspace"

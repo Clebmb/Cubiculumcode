@@ -454,6 +454,35 @@ impl WindowTabData {
         self.activate_workspace(ids[next]);
     }
 
+    /// Jump to the next workspace with terminal activity, wrapping at the end.
+    pub fn jump_to_busy_workspace(&self) {
+        let order = self.workspaces.with_untracked(|set| {
+            set.workspaces()
+                .iter()
+                .map(|workspace| workspace.id())
+                .collect::<Vec<_>>()
+        });
+        if order.is_empty() {
+            return;
+        }
+        let busy = self
+            .busy_workspaces
+            .with_untracked(|busy| busy.clone());
+        let active = self.workspaces.with_untracked(|set| set.active_id());
+        let start = active
+            .and_then(|id| order.iter().position(|candidate| *candidate == id))
+            .map(|index| index + 1)
+            .unwrap_or(0);
+        let target = (0..order.len())
+            .map(|offset| order[(start + offset) % order.len()])
+            .find(|id| {
+                Some(*id) != active && busy.get(id).copied().unwrap_or(false)
+            });
+        if let Some(target) = target {
+            self.activate_workspace(target);
+        }
+    }
+
     /// Close one workspace and its terminals. A project keeps at least one workspace.
     pub fn close_workspace(&self, workspace: WorkspaceId) {
         let (ids, active) = self.workspaces.with_untracked(|set| {
@@ -1938,6 +1967,7 @@ impl WindowTabData {
                     self.close_workspace(workspace);
                 }
             }
+            NextBusyWorkspace => self.jump_to_busy_workspace(),
             NextWorkspace => self.cycle_workspace(true),
             PreviousWorkspace => self.cycle_workspace(false),
             ResetLayout => {
