@@ -3957,12 +3957,12 @@ fn window_tab(window_tab_data: Rc<WindowTabData>) -> impl View {
         })
         .style(|s| s.size_full().flex_col())
         .debug_name("Base Layer"),
-        completion(window_tab_data.clone()),
-        hover(window_tab_data.clone()),
-        code_action(window_tab_data.clone()),
+        completion(window_tab_data.clone()).style(|s| s.z_index(10)),
+        hover(window_tab_data.clone()).style(|s| s.z_index(10)),
+        code_action(window_tab_data.clone()).style(|s| s.z_index(10)),
         rename(window_tab_data.clone()),
-        palette(window_tab_data.clone()),
-        about::about_popup(window_tab_data.clone()),
+        palette(window_tab_data.clone()).style(|s| s.z_index(10)),
+        about::about_popup(window_tab_data.clone()).style(|s| s.z_index(10)),
         alert::alert_box(window_tab_data.alert_data.clone()),
     ))
     .on_cleanup(move || {
