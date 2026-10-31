@@ -362,6 +362,45 @@ impl WindowTabData {
         self.activate_workspace(workspace);
     }
 
+    /// Choose a new directory for `project` with the native folder dialog.
+    ///
+    /// Running terminals keep their shells and their proxy; the new root applies to
+    /// terminals created afterwards and to the file explorer.
+    pub fn choose_project_root(&self, project: ProjectId) {
+        let tab = self.clone();
+        let apply = create_ext_action(self.scope, move |path: PathBuf| {
+            tab.set_project_root(project, path);
+        });
+        let options = FileDialogOptions::new()
+            .title("Choose the project directory")
+            .select_directories();
+        let apply = std::sync::Mutex::new(Some(apply));
+        open_file(options, move |file| {
+            if let Some(path) = file.and_then(|mut file| file.path.pop()) {
+                if let Some(apply) = apply.lock().ok().and_then(|mut a| a.take()) {
+                    apply(path);
+                }
+            }
+        });
+    }
+
+    /// Re-point `project` at `root`. Rejected when the directory does not exist or
+    /// another project already owns it.
+    pub fn set_project_root(&self, project: ProjectId, root: PathBuf) {
+        if !root.is_dir() {
+            return;
+        }
+        let mut projects = self.projects.get_untracked();
+        if !projects.set_root(project, root.clone()) {
+            return;
+        }
+        let active = projects.active_id() == Some(project);
+        self.projects.set(projects);
+        if active {
+            self.activate_project(project);
+        }
+    }
+
     /// Make an already-known `project` the active one, spawning its proxy if needed.
     ///
     /// Sidebar clicks come through here, and so do projects restored from

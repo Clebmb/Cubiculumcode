@@ -2393,16 +2393,26 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                         );
                     }
                     None => {
-                        let projects = rename_tab.projects;
-                        rename_tab.rename.start_project(
-                            project,
-                            rename_name.clone(),
-                            move |id, new_name| {
-                                projects.update(|manager| {
-                                    manager.rename(id, new_name);
-                                });
-                            },
-                        );
+                        let dir_tab = rename_tab.clone();
+                        let name_tab = rename_tab.clone();
+                        let project_name = rename_name.clone();
+                        let menu = Menu::new("")
+                            .entry(MenuItem::new("Rename Project").action(move || {
+                                let projects = name_tab.projects;
+                                name_tab.rename.start_project(
+                                    project,
+                                    project_name.clone(),
+                                    move |id, new_name| {
+                                        projects.update(|manager| {
+                                            manager.rename(id, new_name);
+                                        });
+                                    },
+                                );
+                            }))
+                            .entry(MenuItem::new("Change Directory...").action(
+                                move || dir_tab.choose_project_root(project),
+                            ));
+                        show_context_menu(menu, None);
                     }
                 })
                 .style(move |s| s.apply_if(add, |s| s.hide()));

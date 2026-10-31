@@ -138,6 +138,25 @@ impl ProjectManager {
         true
     }
 
+    /// Point a project at a different directory. Unknown ids and roots already owned by
+    /// another project are rejected, so two projects can never share a root.
+    pub fn set_root(&mut self, id: ProjectId, root: impl Into<PathBuf>) -> bool {
+        let root = root.into();
+        if self
+            .projects
+            .iter()
+            .any(|project| project.id != id && project.root == root)
+        {
+            return false;
+        }
+        let Some(project) = self.projects.iter_mut().find(|project| project.id == id)
+        else {
+            return false;
+        };
+        project.root = root;
+        true
+    }
+
     /// Make a project active. Fails for unknown ids rather than silently clearing.
     pub fn set_active(&mut self, id: ProjectId) -> bool {
         if self.get(id).is_some() {
@@ -499,6 +518,17 @@ mod tests {
     }
 
     use crate::surface::{Dock, Surface, SurfaceKind};
+
+    #[test]
+    fn set_root_moves_a_project_but_never_onto_another_projects_root() {
+        let (mut manager, ids) = projects_with(&["a", "b"]);
+        let b_root = manager.get(ids[1]).unwrap().root().to_path_buf();
+        assert!(!manager.set_root(ids[0], b_root));
+        assert!(manager.set_root(ids[0], "/elsewhere"));
+        assert_eq!(manager.get(ids[0]).unwrap().root(), Path::new("/elsewhere"));
+        assert_eq!(manager.get(ids[0]).unwrap().id(), ids[0]);
+        assert!(!manager.set_root(ProjectId(u64::MAX), "/x"));
+    }
 
     fn projects_with(names: &[&str]) -> (ProjectManager, Vec<ProjectId>) {
         let mut manager = ProjectManager::new();
