@@ -425,6 +425,32 @@ impl DockSet {
             .find(|dock| self.strip(*dock).contains(id))
     }
 
+    /// Drop terminal surfaces whose tab no longer exists.
+    ///
+    /// `TerminalTabInfo` is authoritative for which terminals are open; the dock
+    /// strip is a projection. Pruning here keeps a closed tab from retaining a dead
+    /// surface without disturbing non-terminal surfaces or the tabs that remain.
+    pub fn retain_terminal_surfaces(&mut self, keep: &[SurfaceId]) -> usize {
+        let mut removed = 0;
+        for dock in Dock::ALL {
+            let strip = self.strip_mut(dock);
+            let stale: Vec<SurfaceId> = strip
+                .tabs()
+                .iter()
+                .filter(|surface| {
+                    surface.kind().is_terminal() && !keep.contains(&surface.id())
+                })
+                .map(|surface| surface.id())
+                .collect();
+            for id in stale {
+                if strip.close(id) {
+                    removed += 1;
+                }
+            }
+        }
+        removed
+    }
+
     /// Move a surface to another dock without destroying it.
     ///
     /// Returns false when the surface is unknown or already in the target dock, so a
@@ -524,6 +550,27 @@ mod tests {
         for dock in [Dock::Rail, Dock::Stage, Dock::Bottom] {
             assert_eq!(dock.add_action(), AddAction::NewTerminal);
         }
+    }
+
+    #[test]
+    fn retaining_terminal_surfaces_removes_closed_tabs_without_touching_other_kinds() {
+        let mut docks = DockSet::new();
+        let live = terminal("live");
+        let live_id = live.id();
+        let stale = terminal("stale");
+        let stale_id = stale.id();
+        let editor = Surface::open(SurfaceKind::Editor, "main.rs");
+        let editor_id = editor.id();
+
+        docks.strip_mut(Dock::Bottom).push(live);
+        docks.strip_mut(Dock::Right).push(stale);
+        docks.strip_mut(Dock::Stage).push(editor);
+
+        assert_eq!(docks.retain_terminal_surfaces(&[live_id]), 1);
+        assert_eq!(docks.dock_of(live_id), Some(Dock::Bottom));
+        assert_eq!(docks.dock_of(stale_id), None);
+        assert_eq!(docks.dock_of(editor_id), Some(Dock::Stage));
+        assert_eq!(docks.retain_terminal_surfaces(&[live_id]), 0);
     }
 
     #[test]

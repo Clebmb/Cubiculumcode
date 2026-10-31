@@ -3919,9 +3919,12 @@ impl WindowTabData {
         let id =
             SurfaceId::from_parts(SurfaceKind::Terminal, terminal_tab_id.to_raw());
         let surface = Surface::new(id, SurfaceKind::Terminal, String::new());
+        let live = self.active_terminal().surface_ids();
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {
-                let strip = workspace.docks_mut().strip_mut(Dock::Bottom);
+                let docks = workspace.docks_mut();
+                docks.retain_terminal_surfaces(&live);
+                let strip = docks.strip_mut(Dock::Bottom);
                 if !strip.contains(id) {
                     strip.push(surface);
                 }

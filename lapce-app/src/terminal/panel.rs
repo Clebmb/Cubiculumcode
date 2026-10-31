@@ -389,6 +389,20 @@ impl TerminalPanelData {
     ///
     /// Run/debug panes are skipped: their process is produced by a run configuration,
     /// not a shell. Every shell pane in a split is kept, with its active index.
+    /// The stable ids of the terminal tabs currently open in this panel.
+    ///
+    /// The workspace dock strip is a projection of these ids; a closed tab must not
+    /// leave a stale terminal surface behind when the strip is rendered.
+    pub fn surface_ids(&self) -> Vec<SurfaceId> {
+        self.tab_info.with_untracked(|info| {
+            info.surface_strip()
+                .tabs()
+                .iter()
+                .map(|surface| surface.id())
+                .collect()
+        })
+    }
+
     pub fn snapshot_tabs(&self) -> (Vec<TerminalTabSnapshot>, usize) {
         let restore_scrollback = self
             .common
