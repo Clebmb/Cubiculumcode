@@ -1240,6 +1240,10 @@ impl WindowTabData {
                         {
                             return;
                         }
+                        let first_wait = waiting
+                            && !window_tab_data
+                                .waiting_workspaces
+                                .with_untracked(|waiting| waiting.contains(&workspace));
                         window_tab_data.busy_workspaces.update(|busy| {
                             busy.insert(workspace, true);
                         });
@@ -1247,6 +1251,19 @@ impl WindowTabData {
                             window_tab_data.waiting_workspaces.update(|waiting| {
                                 waiting.insert(workspace);
                             });
+                        }
+                        if first_wait {
+                            if let Some(name) = window_tab_data.workspaces.with_untracked(
+                                |set| {
+                                    set.get(workspace)
+                                        .map(|workspace| workspace.name().to_string())
+                                },
+                            ) {
+                                crate::notification::notify(
+                                    "Workspace needs you",
+                                    &crate::notification::waiting_body(&name),
+                                );
+                            }
                         }
                     }
                 });
@@ -2966,6 +2983,33 @@ impl WindowTabData {
         }
     }
 
+    /// A hidden workspace that exits non-zero gets one desktop notification. A missing
+    /// code is not treated as a failure: closing a terminal can end its PTY without a
+    /// code, and that should not raise a warning.
+    fn notify_background_exit(&self, term_id: &TermId, exit_code: Option<i32>) {
+        let Some(code) = exit_code.filter(|code| *code != 0) else {
+            return;
+        };
+        let workspace = self
+            .terminals
+            .with_untracked(|panels| panels.workspace_for_term(term_id));
+        let Some(workspace) = workspace else {
+            return;
+        };
+        if self.workspaces.with_untracked(|set| set.active_id()) == Some(workspace) {
+            return;
+        }
+        if let Some(name) = self.workspaces.with_untracked(|set| {
+            set.get(workspace)
+                .map(|workspace| workspace.name().to_string())
+        }) {
+            crate::notification::notify(
+                "Workspace exited",
+                &crate::notification::exit_body(&name, code),
+            );
+        }
+    }
+
     fn handle_core_notification(&self, rpc: &CoreNotification) {
         let cx = self.scope;
         match rpc {
@@ -3058,6 +3102,7 @@ impl WindowTabData {
             }
             CoreNotification::TerminalProcessStopped { term_id, exit_code } => {
                 debug!("TerminalProcessStopped {:?}, {:?}", term_id, exit_code);
+                self.notify_background_exit(term_id, *exit_code);
                 if let Err(err) = self
                     .common
                     .term_tx
