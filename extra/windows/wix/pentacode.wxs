@@ -17,6 +17,9 @@
             <ComponentRef Id="ContextMenu"/>
         </Feature>
 
+        <!-- Stop a running terminal daemon so upgrade/uninstall can replace its file -->
+        <util:CloseApplication Id="ClosePtyd" Target="pentacode-ptyd.exe" CloseMessage="no" TerminateProcess="1" RebootPrompt="no"/>
+
         <!-- Create directories -->
         <Directory Id="TARGETDIR" Name="SourceDir">
             <Directory Id="ProgramFiles64Folder">
