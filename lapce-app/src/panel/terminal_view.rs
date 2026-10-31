@@ -6,7 +6,9 @@ use floem::{
     event::{Event, EventListener, EventPropagation},
     kurbo::Size,
     menu::{Menu, MenuItem},
-    reactive::{RwSignal, SignalGet, SignalUpdate, SignalWith, create_rw_signal},
+    reactive::{
+        RwSignal, SignalGet, SignalUpdate, SignalWith, create_memo, create_rw_signal,
+    },
     style::CursorStyle,
     views::{
         Decorators, container, dyn_stack, empty, label,
@@ -24,7 +26,8 @@ use crate::{
     debug::RunDebugMode,
     listener::Listener,
     terminal::{
-        panel::TerminalPanelData, tab::TerminalTabData, view::terminal_view,
+        data::TerminalStatus, panel::TerminalPanelData, tab::TerminalTabData,
+        view::terminal_view,
     },
     window_tab::{Focus, WindowTabData},
 };
@@ -160,6 +163,15 @@ fn terminal_tab_header(
                     }
                 };
 
+                let status = {
+                    let tab = tab.clone();
+                    create_memo(move |_| {
+                        tab.active_terminal(true)
+                            .map(|terminal| terminal.status.get())
+                            .unwrap_or(TerminalStatus::Idle)
+                    })
+                };
+
                 let svg_string = move || {
                     let terminal = tab.active_terminal(true);
                     let run_debug = terminal.as_ref().map(|t| t.run_debug);
@@ -201,6 +213,25 @@ fn terminal_tab_header(
                                     .flex_basis(0.0)
                                     .flex_grow(1.0f32)
                                     .text_ellipsis()
+                                    .selectable(false)
+                            }),
+                            label(move || match status.get() {
+                                TerminalStatus::Idle => "",
+                                TerminalStatus::Running | TerminalStatus::Waiting => "●",
+                            })
+                            .style(move |s| {
+                                let status = status.get();
+                                s.font_size(config.get().ui.font_size() as f32 * 0.65)
+                                    .padding_horiz(4.0)
+                                    .apply_if(status == TerminalStatus::Idle, |s| s.hide())
+                                    .color(match status {
+                                        TerminalStatus::Waiting => config
+                                            .get()
+                                            .color(LapceColor::LAPCE_WARN),
+                                        _ => config
+                                            .get()
+                                            .color(LapceColor::LAPCE_ICON_ACTIVE),
+                                    })
                                     .selectable(false)
                             }),
                             clickable_icon(

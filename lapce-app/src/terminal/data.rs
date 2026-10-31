@@ -49,7 +49,17 @@ pub struct TerminalData {
     pub visual_mode: RwSignal<VisualMode>,
     pub raw: RwSignal<Arc<RwLock<RawTerminal>>>,
     pub run_debug: RwSignal<Option<RunDebugProcess>>,
+    /// Running/waiting state for the terminal tab dot.
+    pub status: RwSignal<TerminalStatus>,
     pub common: Rc<CommonData>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TerminalStatus {
+    #[default]
+    Idle,
+    Running,
+    Waiting,
 }
 
 impl KeyPressFocus for TerminalData {
@@ -344,6 +354,7 @@ impl TerminalData {
         let mode = cx.create_rw_signal(Mode::Terminal);
         let visual_mode = cx.create_rw_signal(VisualMode::Normal);
         let raw = cx.create_rw_signal(raw);
+        let status = cx.create_rw_signal(TerminalStatus::Idle);
 
         Self {
             scope: cx,
@@ -351,6 +362,7 @@ impl TerminalData {
             workspace,
             raw,
             title,
+            status,
             run_debug,
             mode,
             visual_mode,

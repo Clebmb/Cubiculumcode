@@ -1219,6 +1219,20 @@ impl WindowTabData {
                         let Some(workspace) = workspace else {
                             return;
                         };
+                        if let Some(terminal) = window_tab_data
+                            .terminals
+                            .with_untracked(|panels| {
+                                panels
+                                    .iter()
+                                    .find_map(|(_, panel)| panel.get_terminal(term_id))
+                            })
+                        {
+                            terminal.status.set(if waiting {
+                                crate::terminal::data::TerminalStatus::Waiting
+                            } else {
+                                crate::terminal::data::TerminalStatus::Running
+                            });
+                        }
                         if window_tab_data
                             .workspaces
                             .with_untracked(|set| set.active_id())
