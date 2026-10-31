@@ -1,9 +1,11 @@
 use std::{rc::Rc, sync::Arc};
 
 use floem::{
+    action::show_context_menu,
     AnyView, IntoView, View,
     event::{Event, EventListener, EventPropagation},
     kurbo::{Point, Size},
+    menu::{Menu, MenuItem},
     reactive::{
         ReadSignal, RwSignal, SignalGet, SignalUpdate, SignalWith, create_rw_signal,
     },
@@ -613,7 +615,24 @@ fn panel_picker(
                                 .multiply_alpha(0.7),
                         )
                 })
-                .style(|s| s.padding(1.0)),
+                .style(|s| s.padding(1.0))
+                .on_secondary_click_stop({
+                    let panel = panel.clone();
+                    move |_| {
+                        let mut menu = Menu::new("");
+                        for (label, target) in [
+                            ("Move to Left Dock", PanelPosition::LeftTop),
+                            ("Move to Right Dock", PanelPosition::RightTop),
+                            ("Move to Bottom Dock", PanelPosition::BottomLeft),
+                        ] {
+                            let panel = panel.clone();
+                            menu = menu.entry(MenuItem::new(label).action(move || {
+                                panel.move_panel_to_position(p, &target);
+                            }));
+                        }
+                        show_context_menu(menu, None);
+                    }
+                }),
                 label(|| "".to_string()).style(move |s| {
                     s.selectable(false)
                         .pointer_events_none()
