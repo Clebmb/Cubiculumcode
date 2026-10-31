@@ -126,6 +126,16 @@ key = "Ctrl+F"
 command = "search_terminal"
 when = "terminal_focus"
 
+[[keymaps]]
+key = "alt+pageup"
+command = "previous_terminal_prompt"
+when = "terminal_focus"
+
+[[keymaps]]
+key = "alt+pagedown"
+command = "next_terminal_prompt"
+when = "terminal_focus"
+
 # ------------------------------------ File Explorer ---------------------------------
 
 [[keymaps]]

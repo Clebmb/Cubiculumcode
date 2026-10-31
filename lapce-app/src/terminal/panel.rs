@@ -17,7 +17,7 @@ use url::Url;
 use indexmap::IndexMap;
 
 use super::{
-    data::{TerminalData, TerminalStatus},
+    data::{SearchDirection, TerminalData, TerminalStatus},
     tab::{SplitAxis, TerminalTabData},
 };
 use crate::{
@@ -126,6 +126,16 @@ impl TerminalPanels {
             }
         } else {
             self.window.set_command_running(term_id, running);
+        }
+    }
+
+    pub fn set_prompt_mark(&self, term_id: &TermId, offset: i64) {
+        if let Some(workspace) = self.workspace_for_term(term_id) {
+            if let Some(panel) = self.get(workspace) {
+                panel.set_prompt_mark(term_id, offset);
+            }
+        } else {
+            self.window.set_prompt_mark(term_id, offset);
         }
     }
 
@@ -439,6 +449,19 @@ impl TerminalPanelData {
         if let Some(t) = self.get_terminal(term_id) {
             t.command_running.set(running);
         }
+    }
+
+    pub fn set_prompt_mark(&self, term_id: &TermId, offset: i64) {
+        if let Some(t) = self.get_terminal(term_id) {
+            t.add_prompt_mark(offset);
+        }
+    }
+
+    pub fn jump_to_prompt(&self, direction: SearchDirection) -> bool {
+        self.active_tab(false)
+            .and_then(|tab| tab.active_terminal(false))
+            .map(|terminal| terminal.jump_to_prompt(direction))
+            .unwrap_or(false)
     }
 
     pub fn terminal_needs_close_confirmation(&self, term_id: &TermId) -> bool {

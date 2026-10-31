@@ -1074,6 +1074,11 @@ impl WindowTabData {
                                     panels.set_command_running(term_id, false);
                                 });
                             }
+                            TermNotification::PromptMark { term_id, offset } => {
+                                terminals.with_untracked(|panels| {
+                                    panels.set_prompt_mark(term_id, *offset);
+                                });
+                            }
                             TermNotification::Activity { .. }
                             | TermNotification::Bell { .. } => {}
                         }
@@ -2096,6 +2101,13 @@ impl WindowTabData {
                 }
             }
             NextBusyWorkspace => self.jump_to_busy_workspace(),
+            PreviousTerminalPrompt => {
+                self.active_terminal()
+                    .jump_to_prompt(SearchDirection::Backward);
+            }
+            NextTerminalPrompt => {
+                self.active_terminal().jump_to_prompt(SearchDirection::Forward);
+            }
             SearchTerminal => {
                 let terminal = self.active_terminal();
                 let terminal = terminal.tab_info.with_untracked(|info| {

@@ -17,6 +17,7 @@ use super::raw::RawTerminal;
 pub enum TermNotification {
     SetTitle { term_id: TermId, title: String },
     SetCwd { term_id: TermId, cwd: PathBuf },
+    PromptMark { term_id: TermId, offset: i64 },
     CommandStarted { term_id: TermId },
     CommandFinished { term_id: TermId },
     RequestPaint,

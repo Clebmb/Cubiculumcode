@@ -60,6 +60,8 @@ pub struct TerminalData {
     pub current_dir: RwSignal<Option<PathBuf>>,
     /// A command reported by shell integration (OSC 133) is still running.
     pub command_running: RwSignal<bool>,
+    /// OSC 133 prompt starts, as `line - topmost` offsets so scrolling does not stale them.
+    pub prompt_marks: RwSignal<Vec<i64>>,
     pub common: Rc<CommonData>,
 }
 
@@ -107,6 +109,8 @@ pub enum SearchDirection {
     Forward,
     Backward,
 }
+
+const PROMPT_MARK_LIMIT: usize = 128;
 
 impl KeyPressFocus for TerminalData {
     fn get_mode(&self) -> Mode {
@@ -421,6 +425,7 @@ impl TerminalData {
         let search_anchor = cx.create_rw_signal(None);
         let current_dir = cx.create_rw_signal(None);
         let command_running = cx.create_rw_signal(false);
+        let prompt_marks = cx.create_rw_signal(Vec::new());
 
         Self {
             scope: cx,
@@ -432,6 +437,7 @@ impl TerminalData {
             search_anchor,
             current_dir,
             command_running,
+            prompt_marks,
             run_debug,
             mode,
             visual_mode,
@@ -858,6 +864,38 @@ impl TerminalData {
                     .with_untracked(|run_debug| run_debug.is_some()))
     }
 
+    pub fn add_prompt_mark(&self, offset: i64) {
+        self.prompt_marks.update(|marks| {
+            if marks.last() == Some(&offset) {
+                return;
+            }
+            marks.push(offset);
+            if marks.len() > PROMPT_MARK_LIMIT {
+                marks.remove(0);
+            }
+        });
+    }
+
+    /// Scroll to the nearest prompt mark above or below the viewport.
+    pub fn jump_to_prompt(&self, direction: SearchDirection) -> bool {
+        let raw = self.raw.get_untracked();
+        let mut raw = raw.write();
+        let term = &mut raw.term;
+        let top = term.topmost_line().0;
+        let viewport_top = -(term.grid().display_offset() as i32);
+        let Some(target) = prompt_target(
+            &self.prompt_marks.get_untracked(),
+            top,
+            viewport_top,
+            direction,
+        ) else {
+            return false;
+        };
+        term.scroll_to_point(Point::new(Line(target), Column(0)));
+        self.common.view_id.get_untracked().request_paint();
+        true
+    }
+
     /// Find `query` from the last match in `direction` and scroll to it. A new query
     /// starts at the top going forward, or at the bottom going backward.
     pub fn search(&self, query: &str, direction: SearchDirection) -> bool {
@@ -945,6 +983,23 @@ fn search_start(
         }
         (_, SearchDirection::Forward) => Point::new(topmost, Column(0)),
         (_, SearchDirection::Backward) => Point::new(bottommost, last_column),
+    }
+}
+
+fn prompt_target(
+    marks: &[i64],
+    top: i32,
+    viewport_top: i32,
+    direction: SearchDirection,
+) -> Option<i32> {
+    let lines = || marks.iter().map(move |offset| top + *offset as i32);
+    match direction {
+        SearchDirection::Backward => {
+            lines().filter(|line| *line < viewport_top).max()
+        }
+        SearchDirection::Forward => {
+            lines().filter(|line| *line > viewport_top).min()
+        }
     }
 }
 
@@ -1079,6 +1134,21 @@ mod tests {
         assert!(!TerminalStatus::Idle.needs_close_confirmation());
         assert!(!TerminalStatus::Done.needs_close_confirmation());
         assert!(!TerminalStatus::Exited.needs_close_confirmation());
+    }
+
+    #[test]
+    fn prompt_target_picks_nearest_mark() {
+        let marks = [0, 3, 9];
+        assert_eq!(
+            prompt_target(&marks, -10, -5, SearchDirection::Backward),
+            Some(-7)
+        );
+        assert_eq!(
+            prompt_target(&marks, -10, -5, SearchDirection::Forward),
+            Some(-1)
+        );
+        assert_eq!(prompt_target(&marks, -10, 0, SearchDirection::Forward), None);
+        assert_eq!(prompt_target(&[], 0, 0, SearchDirection::Backward), None);
     }
 
     #[test]

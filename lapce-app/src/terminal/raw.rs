@@ -108,6 +108,11 @@ impl RawTerminal {
                         term_id: self.term_id,
                         cwd,
                     },
+                    OscEvent::PromptStart => TermNotification::PromptMark {
+                        term_id: self.term_id,
+                        offset: self.term.grid().cursor.point.line.0 as i64
+                            - self.term.topmost_line().0 as i64,
+                    },
                     OscEvent::CommandStarted => TermNotification::CommandStarted {
                         term_id: self.term_id,
                     },
@@ -201,6 +206,7 @@ enum OscState {
 #[derive(Debug, PartialEq, Eq)]
 enum OscEvent {
     Cwd(PathBuf),
+    PromptStart,
     CommandStarted,
     CommandFinished,
 }
@@ -258,6 +264,7 @@ impl OscScanner {
         }
         if let Some(rest) = text.strip_prefix("133;") {
             return match rest.as_bytes().first().copied()? {
+                b'A' => Some(OscEvent::PromptStart),
                 b'C' => Some(OscEvent::CommandStarted),
                 b'D' => Some(OscEvent::CommandFinished),
                 _ => None,
@@ -317,7 +324,10 @@ mod tests {
 
     #[test]
     fn osc133_reports_command_lifecycle() {
-        assert_eq!(scan_osc(b"\x1b]133;A\x07"), None);
+        assert_eq!(
+            scan_osc(b"\x1b]133;A\x07"),
+            Some(OscEvent::PromptStart)
+        );
         assert_eq!(
             scan_osc(b"\x1b]133;C\x07"),
             Some(OscEvent::CommandStarted)
