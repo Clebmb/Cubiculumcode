@@ -159,10 +159,9 @@ pub struct ProjectSnapshot {
     pub name: String,
 }
 
-/// One shell tab as it is written to disk. A workspace restores its tabs by starting a
-/// fresh shell in the saved directory; the process and scrollback are not preserved.
+/// One shell pane as it is written to disk.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalTabSnapshot {
+pub struct TerminalPaneSnapshot {
     #[serde(default)]
     pub profile: Option<TerminalProfile>,
     #[serde(default)]
@@ -171,6 +170,81 @@ pub struct TerminalTabSnapshot {
     pub cwd: Option<PathBuf>,
     #[serde(default)]
     pub title_from_shell: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TerminalSplitSnapshot {
+    #[default]
+    Row,
+    Column,
+}
+
+/// One shell tab as it is written to disk. A workspace restores its tabs by starting a
+/// fresh shell in each saved directory; the process and scrollback are not preserved.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct TerminalTabSnapshot {
+    #[serde(default)]
+    pub panes: Vec<TerminalPaneSnapshot>,
+    #[serde(default)]
+    pub active: usize,
+    #[serde(default)]
+    pub split_axis: TerminalSplitSnapshot,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TerminalTabSnapshotRepr {
+    Panes {
+        panes: Vec<TerminalPaneSnapshot>,
+        #[serde(default)]
+        active: usize,
+        #[serde(default)]
+        split_axis: TerminalSplitSnapshot,
+    },
+    One {
+        #[serde(default)]
+        profile: Option<TerminalProfile>,
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+        #[serde(default)]
+        title_from_shell: bool,
+    },
+}
+
+impl<'de> Deserialize<'de> for TerminalTabSnapshot {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        Ok(match TerminalTabSnapshotRepr::deserialize(deserializer)? {
+            TerminalTabSnapshotRepr::Panes {
+                panes,
+                active,
+                split_axis,
+            } => Self {
+                panes,
+                active,
+                split_axis,
+            },
+            TerminalTabSnapshotRepr::One {
+                profile,
+                title,
+                cwd,
+                title_from_shell,
+            } => Self {
+                panes: vec![TerminalPaneSnapshot {
+                    profile,
+                    title,
+                    cwd,
+                    title_from_shell,
+                }],
+                active: 0,
+                split_axis: TerminalSplitSnapshot::Row,
+            },
+        })
+    }
 }
 
 /// One workspace as it is written to disk. `project` indexes `WorkspaceInfo::projects`;
@@ -229,16 +303,38 @@ mod tests {
     #[test]
     fn terminal_tab_snapshot_round_trips() {
         let tab = TerminalTabSnapshot {
-            profile: Some(TerminalProfile {
-                name: "pwsh".to_string(),
-                ..Default::default()
-            }),
-            title: "src".to_string(),
-            cwd: Some(PathBuf::from("C:/src")),
-            title_from_shell: true,
+            panes: vec![
+                TerminalPaneSnapshot {
+                    profile: Some(TerminalProfile {
+                        name: "pwsh".to_string(),
+                        ..Default::default()
+                    }),
+                    title: "src".to_string(),
+                    cwd: Some(PathBuf::from("C:/src")),
+                    title_from_shell: true,
+                },
+                TerminalPaneSnapshot {
+                    title: "C:/logs".to_string(),
+                    ..Default::default()
+                },
+            ],
+            active: 1,
+            split_axis: TerminalSplitSnapshot::Column,
         };
         let json = serde_json::to_string(&tab).unwrap();
         let parsed: TerminalTabSnapshot = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, tab);
+    }
+
+    #[test]
+    fn older_flat_tab_snapshot_becomes_one_pane() {
+        let parsed: TerminalTabSnapshot = serde_json::from_str(
+            r#"{"title":"src","cwd":"C:/src","title_from_shell":true}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.panes.len(), 1);
+        assert_eq!(parsed.panes[0].title, "src");
+        assert_eq!(parsed.active, 0);
+        assert_eq!(parsed.split_axis, TerminalSplitSnapshot::Row);
     }
 }

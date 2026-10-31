@@ -33,7 +33,10 @@ use crate::{
     panel::kind::PanelKind,
     project::WorkspaceId,
     window_tab::{CommonData, Focus},
-    workspace::{LapceWorkspace, TerminalTabSnapshot},
+    workspace::{
+        LapceWorkspace, TerminalPaneSnapshot, TerminalSplitSnapshot,
+        TerminalTabSnapshot,
+    },
 };
 
 use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind, TabStrip};
@@ -353,42 +356,62 @@ impl TerminalPanelData {
 
     /// Shell tabs that can be recreated on launch, with the active tab index.
     ///
-    /// Run/debug tabs are skipped: their process is produced by a run configuration,
-    /// not a shell. A split tab contributes only its active pane.
+    /// Run/debug panes are skipped: their process is produced by a run configuration,
+    /// not a shell. Every shell pane in a split is kept, with its active index.
     pub fn snapshot_tabs(&self) -> (Vec<TerminalTabSnapshot>, usize) {
         self.tab_info.with_untracked(|info| {
-            let terminals = info
-                .tabs
-                .iter()
-                .filter_map(|(_, tab)| {
-                    let terminal = tab.active_terminal(false)?;
-                    if terminal
-                        .run_debug
-                        .with_untracked(|run_debug| run_debug.is_some())
-                    {
-                        return None;
-                    }
-                    Some(TerminalTabSnapshot {
-                        // Keep the shell choice but never persist profile environment
-                        // values; they can contain secrets and already live in config.
-                        profile: terminal.profile.clone().map(|mut profile| {
-                            profile.environment = None;
-                            profile
-                        }),
-                        title: terminal.title.get_untracked(),
-                        cwd: terminal.current_dir.get_untracked(),
-                        title_from_shell: terminal.title_from_shell.get_untracked(),
-                    })
-                })
-                .collect::<Vec<_>>();
-            (
-                terminals,
-                info.active.min(info.tabs.len().saturating_sub(1)),
-            )
+            let mut tabs = Vec::new();
+            let mut active_tab = 0;
+            for (tab_index, (_, tab)) in info.tabs.iter().enumerate() {
+                let active_pane = tab.active.get_untracked();
+                let (panes, active_pane) =
+                    tab.terminals.with_untracked(|terminals| {
+                        let mut panes = Vec::new();
+                        let mut active = 0;
+                        for (pane_index, (_, terminal)) in
+                            terminals.iter().enumerate()
+                        {
+                            if terminal
+                                .run_debug
+                                .with_untracked(|run_debug| run_debug.is_some())
+                            {
+                                continue;
+                            }
+                            if pane_index == active_pane {
+                                active = panes.len();
+                            }
+                            panes.push(TerminalPaneSnapshot {
+                                profile: sanitize_profile(terminal.profile.clone()),
+                                title: terminal.title.get_untracked(),
+                                cwd: terminal.current_dir.get_untracked(),
+                                title_from_shell: terminal
+                                    .title_from_shell
+                                    .get_untracked(),
+                            });
+                        }
+                        (panes, active)
+                    });
+                if panes.is_empty() {
+                    continue;
+                }
+                if tab_index == info.active {
+                    active_tab = tabs.len();
+                }
+                tabs.push(TerminalTabSnapshot {
+                    panes,
+                    active: active_pane,
+                    split_axis: match tab.split_axis.get_untracked() {
+                        SplitAxis::Row => TerminalSplitSnapshot::Row,
+                        SplitAxis::Column => TerminalSplitSnapshot::Column,
+                    },
+                });
+            }
+            let active = active_tab.min(tabs.len().saturating_sub(1));
+            (tabs, active)
         })
     }
 
-    /// Recreate saved shell tabs. Each tab gets a fresh shell in its saved directory.
+    /// Recreate saved shell tabs, including every split pane.
     pub fn restore_tabs(
         &self,
         snapshots: &[TerminalTabSnapshot],
@@ -400,27 +423,36 @@ impl TerminalPanelData {
         }
         let workspace = self.terminal_workspace();
         for snapshot in snapshots {
-            let mut profile = snapshot.profile.clone().or_else(|| fallback.clone());
-            if let Some(cwd) = snapshot.cwd.as_ref() {
-                if let Some(profile) = profile.as_mut() {
-                    profile.workdir = Url::from_file_path(cwd).ok();
-                } else {
-                    let mut default = TerminalProfile::default();
-                    default.workdir = Url::from_file_path(cwd).ok();
-                    profile = Some(default);
-                }
-            }
-            let tab =
-                TerminalTabData::new(workspace.clone(), profile, self.common.clone());
+            let Some(first) = snapshot.panes.first() else {
+                continue;
+            };
+            let tab = TerminalTabData::new(
+                workspace.clone(),
+                pane_profile(first, fallback.clone()),
+                self.common.clone(),
+            );
             if let Some(terminal) = tab.active_terminal(false) {
-                if let Some(cwd) = snapshot.cwd.clone() {
-                    terminal.set_cwd(cwd);
-                }
-                if !snapshot.title.is_empty() {
-                    terminal.title.set(snapshot.title.clone());
-                }
-                terminal.title_from_shell.set(snapshot.title_from_shell);
+                apply_pane(&terminal, first);
             }
+            for pane in snapshot.panes.iter().skip(1) {
+                let terminal = TerminalData::new(
+                    tab.scope,
+                    workspace.clone(),
+                    pane_profile(pane, fallback.clone()),
+                    self.common.clone(),
+                );
+                apply_pane(&terminal, pane);
+                let signal = terminal.scope.create_rw_signal(0);
+                tab.terminals.update(|terminals| {
+                    terminals.push_back((signal, terminal));
+                });
+            }
+            tab.split_axis.set(match snapshot.split_axis {
+                TerminalSplitSnapshot::Row => SplitAxis::Row,
+                TerminalSplitSnapshot::Column => SplitAxis::Column,
+            });
+            tab.active
+                .set(snapshot.active.min(snapshot.panes.len().saturating_sub(1)));
             self.insert_terminal_tab(tab);
         }
         self.tab_info.update(|info| {
@@ -1188,6 +1220,40 @@ impl TerminalPanelData {
                 });
         }
     }
+}
+
+fn sanitize_profile(profile: Option<TerminalProfile>) -> Option<TerminalProfile> {
+    profile.map(|mut profile| {
+        profile.environment = None;
+        profile
+    })
+}
+
+fn pane_profile(
+    pane: &TerminalPaneSnapshot,
+    fallback: Option<TerminalProfile>,
+) -> Option<TerminalProfile> {
+    let mut profile = pane.profile.clone().or(fallback);
+    if let Some(cwd) = pane.cwd.as_ref() {
+        if let Some(profile) = profile.as_mut() {
+            profile.workdir = Url::from_file_path(cwd).ok();
+        } else {
+            let mut default = TerminalProfile::default();
+            default.workdir = Url::from_file_path(cwd).ok();
+            profile = Some(default);
+        }
+    }
+    profile
+}
+
+fn apply_pane(terminal: &TerminalData, pane: &TerminalPaneSnapshot) {
+    if let Some(cwd) = pane.cwd.clone() {
+        terminal.set_cwd(cwd);
+    }
+    if !pane.title.is_empty() {
+        terminal.title.set(pane.title.clone());
+    }
+    terminal.title_from_shell.set(pane.title_from_shell);
 }
 
 fn profile_with_active_cwd(
