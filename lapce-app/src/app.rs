@@ -2555,6 +2555,10 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
         .debug_name("Projects Panel")
 }
 
+fn terminal_layer_content(window_tab_data: Rc<WindowTabData>) -> impl View {
+    crate::panel::terminal_view::terminal_panel(window_tab_data)
+}
+
 /// The workbench is one tree that is built once. The bottom dock's scope only changes
 /// styles: the bottom panel is a single absolutely placed node, and the stage and right
 /// columns each reserve its height. Rebuilding these views would dispose the terminal
@@ -2659,13 +2663,40 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         })
     };
 
+    // The terminal views live here, once, and follow the placeholder the docks report.
+    let terminal_layer = {
+        let slot = window_tab_data.panel.terminal_slot;
+        let origin = window_tab_data.panel.workbench_origin;
+        let terminal_tab = window_tab_data.clone();
+        container(terminal_layer_content(terminal_tab)).style(move |s| {
+            let slot = slot.get();
+            let origin = origin.get();
+            s.absolute()
+                .inset_left((slot.x0 - origin.x) as f32)
+                .inset_top((slot.y0 - origin.y) as f32)
+                .width(slot.width() as f32)
+                .height(slot.height() as f32)
+                .z_index(2)
+                .apply_if(slot.width() < 1.0 || slot.height() < 1.0, |s| s.hide())
+        })
+    };
+
     stack((
         panel_container_view(window_tab_data.clone(), PanelContainerPosition::Left),
         center,
         right,
         bottom,
+        terminal_layer,
         window_message_view(messages, config),
     ))
+    .on_move({
+        let origin = window_tab_data.panel.workbench_origin;
+        move |point| {
+            if origin.get_untracked() != point {
+                origin.set(point);
+            }
+        }
+    })
     .on_resize(move |rect| {
         let size = rect.size();
         if size != workbench_size.get_untracked() {

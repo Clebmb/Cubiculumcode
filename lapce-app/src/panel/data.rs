@@ -136,6 +136,11 @@ pub struct PanelData {
     pub size: RwSignal<PanelSize>,
     pub available_size: Memo<Size>,
     pub sections: RwSignal<im::HashMap<PanelSection, RwSignal<bool>>>,
+    /// Window-relative rectangle of the placeholder where the terminal panel is docked.
+    /// The terminal views are mounted once, outside any dock; they follow this rectangle.
+    pub terminal_slot: RwSignal<floem::kurbo::Rect>,
+    /// Window-relative origin of the workbench the terminal layer is placed in.
+    pub workbench_origin: RwSignal<floem::kurbo::Point>,
     pub common: Rc<CommonData>,
 }
 
@@ -164,6 +169,8 @@ impl PanelData {
             size,
             available_size,
             sections,
+            terminal_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
+            workbench_origin: cx.create_rw_signal(floem::kurbo::Point::ZERO),
             common,
         }
     }

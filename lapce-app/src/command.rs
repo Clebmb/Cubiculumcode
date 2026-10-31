@@ -432,6 +432,14 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "toggle_bottom_scope")]
     ToggleBottomScope,
 
+    #[strum(message = "Move Terminal to Right Dock")]
+    #[strum(serialize = "move_terminal_right")]
+    MoveTerminalRight,
+
+    #[strum(message = "Move Terminal to Bottom Dock")]
+    #[strum(serialize = "move_terminal_bottom")]
+    MoveTerminalBottom,
+
     #[strum(message = "Reset Layout")]
     #[strum(serialize = "reset_layout")]
     ResetLayout,

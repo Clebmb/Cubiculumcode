@@ -480,7 +480,27 @@ fn panel_view(
                     crate::app::projects_panel(window_tab_data.clone()).into_any()
                 }
                 PanelKind::Terminal => {
-                    terminal_panel(window_tab_data.clone()).into_any()
+                    // The terminal views are mounted once in the workbench's terminal
+                    // layer; this placeholder only reports where the dock put them.
+                    let slot = window_tab_data.panel.terminal_slot;
+                    empty()
+                        .on_move(move |origin| {
+                            slot.update(|rect| {
+                                *rect = floem::kurbo::Rect::from_origin_size(
+                                    origin,
+                                    rect.size(),
+                                );
+                            })
+                        })
+                        .on_resize(move |rect| {
+                            slot.update(|slot| {
+                                *slot = floem::kurbo::Rect::from_origin_size(
+                                    slot.origin(),
+                                    rect.size(),
+                                );
+                            })
+                        })
+                        .into_any()
                 }
                 PanelKind::FileExplorer => {
                     file_explorer_panel(window_tab_data.clone(), position).into_any()
@@ -685,6 +705,7 @@ fn panel_picker(
             let mut menu = Menu::new("");
             for (label, kind) in [
                 ("File Explorer", PanelKind::FileExplorer),
+                ("Terminal", PanelKind::Terminal),
                 ("Source Control", PanelKind::SourceControl),
                 ("Search", PanelKind::Search),
                 ("Problems", PanelKind::Problem),

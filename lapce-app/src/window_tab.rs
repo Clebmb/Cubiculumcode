@@ -1116,6 +1116,9 @@ impl WindowTabData {
                             .map(|(key, value)| (*key, cx.create_rw_signal(*value)))
                             .collect(),
                     ),
+                    terminal_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
+                    workbench_origin: cx
+                        .create_rw_signal(floem::kurbo::Point::ZERO),
                     common: common.clone(),
                 }
             })
@@ -2308,6 +2311,22 @@ impl WindowTabData {
             }
             NextWorkspace => self.cycle_workspace(true),
             PreviousWorkspace => self.cycle_workspace(false),
+            MoveTerminalRight => {
+                self.panel.move_panel_to_position(
+                    PanelKind::Terminal,
+                    &crate::panel::position::PanelPosition::RightTop,
+                );
+                self.panel.show_panel(&PanelKind::Terminal);
+                self.capture_active_layout();
+            }
+            MoveTerminalBottom => {
+                self.panel.move_panel_to_position(
+                    PanelKind::Terminal,
+                    &crate::panel::position::PanelPosition::BottomLeft,
+                );
+                self.panel.show_panel(&PanelKind::Terminal);
+                self.capture_active_layout();
+            }
             ResetLayout => {
                 self.panel.reset_layout();
                 self.capture_active_layout();
