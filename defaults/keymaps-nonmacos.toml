@@ -404,3 +404,7 @@ command = "previous_workspace"
 [[keymaps]]
 key = "ctrl+shift+a"
 command = "next_busy_workspace"
+
+[[keymaps]]
+key = "ctrl+shift+b"
+command = "toggle_panel_left_visual"
