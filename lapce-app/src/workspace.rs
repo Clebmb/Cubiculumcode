@@ -160,7 +160,7 @@ pub struct ProjectSnapshot {
 
 /// One workspace as it is written to disk. `project` indexes `WorkspaceInfo::projects`;
 /// `None` means the snapshot outlived its project and should be skipped on restore.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
     pub project: Option<usize>,
     pub name: String,
@@ -168,6 +168,10 @@ pub struct WorkspaceSnapshot {
     /// older records, which keep the full-width default.
     #[serde(default)]
     pub bottom_stage_only: bool,
+    /// This workspace's panel order, visibility and fractions. Absent in older
+    /// records, which fall back to the window layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<PanelInfo>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

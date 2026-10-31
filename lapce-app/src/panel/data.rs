@@ -205,6 +205,16 @@ impl PanelData {
         }
     }
 
+    /// Apply a saved panel layout: order, visibility and fractions.
+    ///
+    /// Only signals change, so panel views are moved or shown/hidden rather than
+    /// rebuilt. That is what keeps a workspace switch from disturbing terminals.
+    pub fn restore_layout(&self, info: &PanelInfo) {
+        self.panels.set(ensure_projects_panel(info.panels.clone()));
+        self.styles.set(info.styles.clone());
+        self.size.set(info.size.clone());
+    }
+
     pub fn is_container_shown(
         &self,
         position: &PanelContainerPosition,

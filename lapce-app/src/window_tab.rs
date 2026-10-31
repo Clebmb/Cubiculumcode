@@ -83,7 +83,8 @@ use crate::{
     panel::{
         call_hierarchy_view::{CallHierarchyData, CallHierarchyItemData},
         data::{
-            PanelData, PanelSection, default_panel_order, ensure_projects_panel,
+            PanelData, PanelInfo, PanelSection, default_panel_order,
+            ensure_projects_panel,
         },
         kind::PanelKind,
         position::PanelContainerPosition,
@@ -191,6 +192,8 @@ pub struct WindowTabData {
     pub main_split: MainSplitData,
     pub file_explorer: FileExplorerData,
     pub panel: PanelData,
+    /// Per-workspace panel order, visibility and fractions, restored on activation.
+    pub layouts: RwSignal<im::HashMap<WorkspaceId, PanelInfo>>,
     pub terminal: TerminalPanelData,
     /// One terminal panel per workspace; the view shows the active one.
     pub terminals: RwSignal<TerminalPanels>,
@@ -367,11 +370,19 @@ impl WindowTabData {
     /// workspace lands on a terminal the first time it is opened.
     pub fn activate_workspace(&self, workspace: WorkspaceId) {
         let mut set = self.workspaces.get_untracked();
+        let previous = set.active_id();
         if !set.set_active(workspace) {
             return;
         }
         let project = set.get(workspace).map(|workspace| workspace.project());
         self.workspaces.set(set);
+
+        if let Some(previous) = previous.filter(|previous| *previous != workspace) {
+            let info = self.panel.panel_info();
+            self.layouts.update(|layouts| {
+                layouts.insert(previous, info);
+            });
+        }
 
         if let Some(project) = project {
             self.projects.update(|manager| {
@@ -387,6 +398,13 @@ impl WindowTabData {
                 .terminal
                 .get_default_profile(),
         );
+
+        if let Some(saved) = self
+            .layouts
+            .with_untracked(|layouts| layouts.get(&workspace).cloned())
+        {
+            self.panel.restore_layout(&saved);
+        }
     }
 
     /// The terminal panel the visible workbench belongs to.
@@ -440,6 +458,32 @@ impl WindowTabData {
                 self.terminal.ensure_tab(profile);
             }
         }
+    }
+
+    /// Apply the active workspace's saved panel layout after the window is built.
+    pub fn restore_active_layout(&self) {
+        let Some(workspace) = self.workspaces.with_untracked(|set| set.active_id())
+        else {
+            return;
+        };
+        if let Some(saved) = self
+            .layouts
+            .with_untracked(|layouts| layouts.get(&workspace).cloned())
+        {
+            self.panel.restore_layout(&saved);
+        }
+    }
+
+    /// Remember the active workspace's visible panel layout.
+    fn capture_active_layout(&self) {
+        let Some(workspace) = self.workspaces.with_untracked(|set| set.active_id())
+        else {
+            return;
+        };
+        let info = self.panel.panel_info();
+        self.layouts.update(|layouts| {
+            layouts.insert(workspace, info);
+        });
     }
 
     /// The workspace's terminal panel, created the first time it is needed.
@@ -786,6 +830,7 @@ impl WindowTabData {
         // has no projects, so fall back to registering this window's folder.
         let mut projects = ProjectManager::new();
         let mut workspaces = WorkspaceSet::new();
+        let mut restored_layouts = im::HashMap::new();
         if let Some(info) = workspace_info
             .as_ref()
             .filter(|info| !info.projects.is_empty())
@@ -797,14 +842,18 @@ impl WindowTabData {
                 .collect::<Vec<_>>();
             let mut opened = Vec::with_capacity(info.workspaces.len());
             for snapshot in &info.workspaces {
-                opened.push(
-                    snapshot
-                        .project
-                        .and_then(|index| ids.get(index).copied())
-                        .map(|project| {
-                            workspaces.open(project, snapshot.name.clone())
-                        }),
-                );
+                let opened_workspace = snapshot
+                    .project
+                    .and_then(|index| ids.get(index).copied())
+                    .map(|project| {
+                        workspaces.open(project, snapshot.name.clone())
+                    });
+                if let (Some(workspace), Some(panel)) =
+                    (opened_workspace, snapshot.panel.clone())
+                {
+                    restored_layouts.insert(workspace, panel);
+                }
+                opened.push(opened_workspace);
             }
             if let Some(project) = info
                 .active_project
@@ -858,6 +907,8 @@ impl WindowTabData {
         }
         common.proxies.set(proxies.clone());
 
+        let layouts = cx.create_rw_signal(restored_layouts);
+
         let window_tab_data = Self {
             scope: cx,
             window_tab_id: WindowTabId::next(),
@@ -867,6 +918,7 @@ impl WindowTabData {
             terminal,
             terminals,
             panel,
+            layouts,
             file_explorer,
             code_action,
             code_lens: cx.create_rw_signal(None),
@@ -896,6 +948,7 @@ impl WindowTabData {
         };
 
         window_tab_data.ensure_active_terminal();
+        window_tab_data.restore_active_layout();
 
         {
             // Keep every workspace's bottom strip in step with its terminal panel.
@@ -2853,6 +2906,7 @@ impl WindowTabData {
     }
 
     pub fn workspace_info(&self) -> WorkspaceInfo {
+        self.capture_active_layout();
         let main_split_data = self
             .main_split
             .splits
@@ -2897,6 +2951,9 @@ impl WindowTabData {
                         name: workspace.name().to_string(),
                         bottom_stage_only: workspace.docks().bottom_scope()
                             == BottomScope::StageOnly,
+                        panel: self.layouts.with_untracked(|layouts| {
+                            layouts.get(&workspace.id()).cloned()
+                        }),
                     })
                     .collect()
             },
