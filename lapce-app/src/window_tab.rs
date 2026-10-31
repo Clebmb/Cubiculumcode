@@ -1282,9 +1282,11 @@ impl WindowTabData {
         window_tab_data.ensure_active_terminal();
         window_tab_data.restore_active_layout();
 
-        // Persist durable state after a short quiet period so a crash does not lose the
-        // project/workspace layout. `layouts` is not tracked: `workspace_info()` captures
-        // it, and tracking that write would schedule another save forever.
+        // Persist durable state within 750 ms so a crash does not lose the
+        // project/workspace layout or recent output. Only one save may be pending:
+        // continuous output must not reset the timer forever. `layouts` is not tracked:
+        // `workspace_info()` captures it, and tracking that write would schedule another
+        // save forever.
         {
             let data = Rc::new(window_tab_data.clone());
             let db: Arc<LapceDb> = use_context().unwrap();
@@ -1313,6 +1315,9 @@ impl WindowTabData {
                     }
                 });
 
+                if save_timer.get_untracked() != TimerToken::INVALID {
+                    return;
+                }
                 let data = data.clone();
                 let db = db.clone();
                 let token = exec_after(Duration::from_millis(750), move |token| {
@@ -1320,6 +1325,7 @@ impl WindowTabData {
                         if let Err(err) = db.save_window_tab(data) {
                             tracing::error!("workspace autosave failed: {err:?}");
                         }
+                        save_timer.set(TimerToken::INVALID);
                     }
                 });
                 save_timer.set(token);
