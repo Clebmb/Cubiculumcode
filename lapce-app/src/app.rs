@@ -2251,10 +2251,9 @@ struct RailRow {
 pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let projects = window_tab_data.projects;
     let workspaces = window_tab_data.workspaces;
-    let common = window_tab_data.common.clone();
-    let panel_common = common.clone();
-    let panel_files = window_tab_data.file_explorer.clone();
-    let config = common.config;
+    let panel_tab = window_tab_data.clone();
+    let add_tab = window_tab_data.clone();
+    let config = window_tab_data.common.config;
 
     let rows = create_memo(move |_| {
         let manager = projects.get();
@@ -2292,8 +2291,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
         move || rows.get(),
         |row| row.key,
         move |row| {
-            let common = panel_common.clone();
-            let file_explorer = panel_files.clone();
+            let tab = panel_tab.clone();
             let RailRow {
                 name,
                 heading,
@@ -2324,21 +2322,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     projects.update(|manager| {
                         manager.set_active(project);
                     });
-                    common.project.set(Some(project));
-                    if let Some(root) = projects
-                        .get_untracked()
-                        .get(project)
-                        .map(|project| project.root().to_path_buf())
-                    {
-                        common.active_workspace.set(Some(Arc::new(
-                            LapceWorkspace {
-                                kind: LapceWorkspaceType::Local,
-                                path: Some(root.clone()),
-                                last_open: 0,
-                            },
-                        )));
-                        file_explorer.set_root_path(root);
-                    }
+                    tab.activate_project(project);
                 })
         },
     )
@@ -2350,7 +2334,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     });
 
     let add = label(|| "+ Project".to_string()).on_click_stop(move |_| {
-        common.lapce_command.send(LapceCommand {
+        add_tab.common.lapce_command.send(LapceCommand {
             kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
             data: None,
         });

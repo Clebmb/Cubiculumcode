@@ -314,29 +314,7 @@ impl WindowTabData {
         let project = projects.add(path.clone());
         self.projects.set(projects);
 
-        // Give the project its own proxy. Terminals resolve through `common.proxies`,
-        // so a shell created while this project is active runs in its own process.
-        if !self.common.proxies.get_untracked().contains(project) {
-            let proxy = new_proxy(
-                Arc::new(LapceWorkspace {
-                    kind: LapceWorkspaceType::Local,
-                    path: Some(path.clone()),
-                    last_open: 0,
-                }),
-                self.all_disabled_volts.clone(),
-                self.common
-                    .window_common
-                    .extra_plugin_paths
-                    .as_ref()
-                    .clone(),
-                self.common.config.get_untracked().plugins.clone(),
-                self.common.term_tx.clone(),
-            );
-            let handler = proxy.proxy_rpc.clone();
-            self.common.proxies.update(|table| {
-                table.insert(project, handler);
-            });
-        }
+        self.ensure_project_proxy(project, &path);
 
         let name = path
             .file_name()
@@ -356,6 +334,63 @@ impl WindowTabData {
                 last_open: 0,
             })));
         self.file_explorer.set_root_path(path);
+    }
+
+    /// Make an already-known `project` the active one, spawning its proxy if needed.
+    ///
+    /// Sidebar clicks come through here, and so do projects restored from
+    /// `workspace.json` that were never opened this session, so a terminal created
+    /// after switching always runs under its own project's proxy.
+    pub fn activate_project(&self, project: ProjectId) {
+        let Some(root) = self
+            .projects
+            .get_untracked()
+            .get(project)
+            .map(|project| project.root().to_path_buf())
+        else {
+            return;
+        };
+        self.ensure_project_proxy(project, &root);
+
+        self.common.project.set(Some(project));
+        self.common
+            .active_workspace
+            .set(Some(Arc::new(LapceWorkspace {
+                kind: LapceWorkspaceType::Local,
+                path: Some(root.clone()),
+                last_open: 0,
+            })));
+        self.file_explorer.set_root_path(root);
+    }
+
+    /// Give `project` its own proxy rooted at `path`, unless it already has one.
+    ///
+    /// Terminals resolve through `common.proxies`, so a shell created while this project
+    /// is active runs in its own process. Existing proxies are never replaced here, so
+    /// terminals already running under them keep their process.
+    fn ensure_project_proxy(&self, project: ProjectId, path: &Path) {
+        if self.common.proxies.get_untracked().contains(project) {
+            return;
+        }
+        let proxy = new_proxy(
+            Arc::new(LapceWorkspace {
+                kind: LapceWorkspaceType::Local,
+                path: Some(path.to_path_buf()),
+                last_open: 0,
+            }),
+            self.all_disabled_volts.clone(),
+            self.common
+                .window_common
+                .extra_plugin_paths
+                .as_ref()
+                .clone(),
+            self.common.config.get_untracked().plugins.clone(),
+            self.common.term_tx.clone(),
+        );
+        let handler = proxy.proxy_rpc.clone();
+        self.common.proxies.update(|table| {
+            table.insert(project, handler);
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
