@@ -435,6 +435,79 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "add_workspace")]
     AddWorkspace,
 
+    #[strum(serialize = "switch_workspace_1")]
+    #[strum(message = "Switch to Workspace 1")]
+    SwitchWorkspace1,
+
+    #[strum(serialize = "switch_workspace_2")]
+    #[strum(message = "Switch to Workspace 2")]
+    SwitchWorkspace2,
+
+    #[strum(serialize = "switch_workspace_3")]
+    #[strum(message = "Switch to Workspace 3")]
+    SwitchWorkspace3,
+
+    #[strum(serialize = "switch_workspace_4")]
+    #[strum(message = "Switch to Workspace 4")]
+    SwitchWorkspace4,
+
+    #[strum(serialize = "switch_workspace_5")]
+    #[strum(message = "Switch to Workspace 5")]
+    SwitchWorkspace5,
+
+    #[strum(serialize = "switch_workspace_6")]
+    #[strum(message = "Switch to Workspace 6")]
+    SwitchWorkspace6,
+
+    #[strum(serialize = "switch_workspace_7")]
+    #[strum(message = "Switch to Workspace 7")]
+    SwitchWorkspace7,
+
+    #[strum(serialize = "switch_workspace_8")]
+    #[strum(message = "Switch to Workspace 8")]
+    SwitchWorkspace8,
+
+    #[strum(serialize = "switch_workspace_9")]
+    #[strum(message = "Switch to Workspace 9")]
+    SwitchWorkspace9,
+
+    #[strum(serialize = "switch_project_1")]
+    #[strum(message = "Switch to Project 1")]
+    SwitchProject1,
+
+    #[strum(serialize = "switch_project_2")]
+    #[strum(message = "Switch to Project 2")]
+    SwitchProject2,
+
+    #[strum(serialize = "switch_project_3")]
+    #[strum(message = "Switch to Project 3")]
+    SwitchProject3,
+
+    #[strum(serialize = "switch_project_4")]
+    #[strum(message = "Switch to Project 4")]
+    SwitchProject4,
+
+    #[strum(serialize = "switch_project_5")]
+    #[strum(message = "Switch to Project 5")]
+    SwitchProject5,
+
+    #[strum(serialize = "switch_project_6")]
+    #[strum(message = "Switch to Project 6")]
+    SwitchProject6,
+
+    #[strum(serialize = "switch_project_7")]
+    #[strum(message = "Switch to Project 7")]
+    SwitchProject7,
+
+    #[strum(serialize = "switch_project_8")]
+    #[strum(message = "Switch to Project 8")]
+    SwitchProject8,
+
+    #[strum(serialize = "switch_project_9")]
+    #[strum(message = "Switch to Project 9")]
+    SwitchProject9,
+
+
     #[strum(serialize = "hide_panel")]
     HidePanel,
 

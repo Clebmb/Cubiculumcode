@@ -407,6 +407,42 @@ impl WindowTabData {
         }
     }
 
+    /// Switch to the nth workspace of the active project (0-based).
+    fn switch_workspace_index(&self, index: usize) {
+        let Some(project) = self.projects.get_untracked().active_id() else {
+            return;
+        };
+        let target = self.workspaces.with_untracked(|set| {
+            set.for_project(project)
+                .nth(index)
+                .map(|workspace| workspace.id())
+        });
+        if let Some(target) = target {
+            self.activate_workspace(target);
+        }
+    }
+
+    /// Switch to the nth open project (0-based), preferring its first workspace.
+    fn switch_project_index(&self, index: usize) {
+        let Some(project) = self.projects.with_untracked(|manager| {
+            manager
+                .projects()
+                .get(index)
+                .map(|project| project.id())
+        }) else {
+            return;
+        };
+        let target = self.workspaces.with_untracked(|set| {
+            set.for_project(project)
+                .next()
+                .map(|workspace| workspace.id())
+        });
+        match target {
+            Some(workspace) => self.activate_workspace(workspace),
+            None => self.activate_project(project),
+        }
+    }
+
     /// The terminal panel the visible workbench belongs to.
     ///
     /// A path-less window has no workspace model and keeps using the window's own
@@ -1699,6 +1735,24 @@ impl WindowTabData {
                 self.activate_workspace(workspace);
             }
 
+            SwitchWorkspace1 => self.switch_workspace_index(0),
+            SwitchWorkspace2 => self.switch_workspace_index(1),
+            SwitchWorkspace3 => self.switch_workspace_index(2),
+            SwitchWorkspace4 => self.switch_workspace_index(3),
+            SwitchWorkspace5 => self.switch_workspace_index(4),
+            SwitchWorkspace6 => self.switch_workspace_index(5),
+            SwitchWorkspace7 => self.switch_workspace_index(6),
+            SwitchWorkspace8 => self.switch_workspace_index(7),
+            SwitchWorkspace9 => self.switch_workspace_index(8),
+            SwitchProject1 => self.switch_project_index(0),
+            SwitchProject2 => self.switch_project_index(1),
+            SwitchProject3 => self.switch_project_index(2),
+            SwitchProject4 => self.switch_project_index(3),
+            SwitchProject5 => self.switch_project_index(4),
+            SwitchProject6 => self.switch_project_index(5),
+            SwitchProject7 => self.switch_project_index(6),
+            SwitchProject8 => self.switch_project_index(7),
+            SwitchProject9 => self.switch_project_index(8),
             ToggleBottomScope => {
                 // State only for now: the bottom dock's width is not laid out from
                 // this value yet, so the choice is saved and restored per workspace.

@@ -320,3 +320,75 @@ command = "toggle_panel_right_visual"
 [[keymaps]]
 key = "ctrl+shift+`"
 command = "new_workspace"
+
+[[keymaps]]
+key = "ctrl+1"
+command = "switch_workspace_1"
+
+[[keymaps]]
+key = "ctrl+2"
+command = "switch_workspace_2"
+
+[[keymaps]]
+key = "ctrl+3"
+command = "switch_workspace_3"
+
+[[keymaps]]
+key = "ctrl+4"
+command = "switch_workspace_4"
+
+[[keymaps]]
+key = "ctrl+5"
+command = "switch_workspace_5"
+
+[[keymaps]]
+key = "ctrl+6"
+command = "switch_workspace_6"
+
+[[keymaps]]
+key = "ctrl+7"
+command = "switch_workspace_7"
+
+[[keymaps]]
+key = "ctrl+8"
+command = "switch_workspace_8"
+
+[[keymaps]]
+key = "ctrl+9"
+command = "switch_workspace_9"
+
+[[keymaps]]
+key = "ctrl+alt+1"
+command = "switch_project_1"
+
+[[keymaps]]
+key = "ctrl+alt+2"
+command = "switch_project_2"
+
+[[keymaps]]
+key = "ctrl+alt+3"
+command = "switch_project_3"
+
+[[keymaps]]
+key = "ctrl+alt+4"
+command = "switch_project_4"
+
+[[keymaps]]
+key = "ctrl+alt+5"
+command = "switch_project_5"
+
+[[keymaps]]
+key = "ctrl+alt+6"
+command = "switch_project_6"
+
+[[keymaps]]
+key = "ctrl+alt+7"
+command = "switch_project_7"
+
+[[keymaps]]
+key = "ctrl+alt+8"
+command = "switch_project_8"
+
+[[keymaps]]
+key = "ctrl+alt+9"
+command = "switch_project_9"
