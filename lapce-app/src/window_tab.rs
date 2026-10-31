@@ -2815,6 +2815,9 @@ impl WindowTabData {
             InternalCommand::SplitTerminalExchange { term_id } => {
                 self.active_terminal().split_exchange(term_id);
             }
+            InternalCommand::CloseTerminal { term_id } => {
+                self.active_terminal().close_terminal(&term_id);
+            }
             InternalCommand::RunAndDebug { mode, config } => {
                 self.run_and_debug(cx, &mode, &config);
             }

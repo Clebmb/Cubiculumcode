@@ -803,6 +803,9 @@ pub enum InternalCommand {
     SplitTerminalExchange {
         term_id: TermId,
     },
+    CloseTerminal {
+        term_id: TermId,
+    },
     EditorTabClose {
         editor_tab_id: EditorTabId,
     },

@@ -300,6 +300,27 @@ impl KeyPressFocus for TerminalData {
                         },
                     );
                 }
+                FocusCommand::SplitUp => {
+                    self.common.internal_command.send(
+                        InternalCommand::SplitTerminalPrevious {
+                            term_id: self.term_id,
+                        },
+                    );
+                }
+                FocusCommand::SplitDown => {
+                    self.common.internal_command.send(
+                        InternalCommand::SplitTerminalNext {
+                            term_id: self.term_id,
+                        },
+                    );
+                }
+                FocusCommand::SplitClose => {
+                    self.common
+                        .internal_command
+                        .send(InternalCommand::CloseTerminal {
+                            term_id: self.term_id,
+                        });
+                }
                 FocusCommand::SearchForward => {
                     // if let Some(search_string) = self.find.search_string.as_ref() {
                     //     let mut raw = self.terminal.raw.lock();
