@@ -3488,6 +3488,9 @@ impl WindowTabData {
         if !self.rename.active.get() {
             return Point::ZERO;
         }
+        if self.rename.workspace.get_untracked().is_some() {
+            return Point::new(12.0, 40.0);
+        }
 
         let tab_size = self.layout_rect.get().size();
         let rename_size = self.rename.layout_rect.get().size();

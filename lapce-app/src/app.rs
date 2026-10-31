@@ -2315,6 +2315,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 workspace,
                 ..
             } = row;
+            let menu_name = name.clone();
             container(label(move || {
                 if waiting || busy {
                     format!("{name}  •")
@@ -2345,11 +2346,27 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     let menu_tab = menu_tab.clone();
                     let mut menu = Menu::new("");
                     menu = match workspace {
-                        Some(workspace_id) => menu.entry(
-                            MenuItem::new("Close Workspace").action(move || {
+                        Some(workspace_id) => {
+                            let rename_tab = menu_tab.clone();
+                            let rename_name = menu_name.clone();
+                            menu.entry(
+                                MenuItem::new("Rename Workspace").action(move || {
+                                    let workspaces = rename_tab.workspaces;
+                                    rename_tab.rename.start_workspace(
+                                        workspace_id,
+                                        rename_name.clone(),
+                                        move |id, new_name| {
+                                            workspaces.update(|set| {
+                                                set.rename(id, new_name);
+                                            });
+                                        },
+                                    );
+                                }),
+                            )
+                            .entry(MenuItem::new("Close Workspace").action(move || {
                                 menu_tab.close_workspace(workspace_id);
-                            }),
-                        ),
+                            }))
+                        }
                         None => {
                             let new_tab = menu_tab.clone();
                             menu.entry(

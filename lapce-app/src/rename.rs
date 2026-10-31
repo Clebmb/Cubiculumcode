@@ -16,18 +16,27 @@ use crate::{
     editor::EditorData,
     keypress::{KeyPressFocus, condition::Condition},
     main_split::Editors,
+    project::WorkspaceId,
     window_tab::{CommonData, Focus},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct RenameData {
     pub active: RwSignal<bool>,
     pub editor: EditorData,
     pub start: RwSignal<usize>,
     pub position: RwSignal<Position>,
     pub path: RwSignal<PathBuf>,
+    pub workspace: RwSignal<Option<WorkspaceId>>,
+    pub on_workspace: RwSignal<Option<Rc<dyn Fn(WorkspaceId, String)>>>,
     pub layout_rect: RwSignal<Rect>,
     pub common: Rc<CommonData>,
+}
+
+impl std::fmt::Debug for RenameData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RenameData")
+    }
 }
 
 impl KeyPressFocus for RenameData {
@@ -73,12 +82,16 @@ impl RenameData {
         let position = cx.create_rw_signal(Position::default());
         let layout_rect = cx.create_rw_signal(Rect::ZERO);
         let path = cx.create_rw_signal(PathBuf::new());
+        let workspace = cx.create_rw_signal(None);
+        let on_workspace = cx.create_rw_signal(None);
         let editor = editors.make_local(cx, common.clone());
         Self {
             active,
             editor,
             start,
             position,
+            workspace,
+            on_workspace,
             layout_rect,
             path,
             common,
@@ -96,9 +109,27 @@ impl RenameData {
         self.editor.cursor().update(|cursor| {
             cursor.set_insert(Selection::region(0, placeholder.len()))
         });
+        self.workspace.set(None);
+        self.on_workspace.set(None);
         self.path.set(path);
         self.start.set(start);
         self.position.set(position);
+        self.active.set(true);
+        self.common.focus.set(Focus::Rename);
+    }
+
+    pub fn start_workspace(
+        &self,
+        workspace: WorkspaceId,
+        name: String,
+        on_confirm: impl Fn(WorkspaceId, String) + 'static,
+    ) {
+        self.editor.doc().reload(Rope::from(&name), true);
+        self.editor.cursor().update(|cursor| {
+            cursor.set_insert(Selection::region(0, name.len()))
+        });
+        self.workspace.set(Some(workspace));
+        self.on_workspace.set(Some(Rc::new(on_confirm)));
         self.active.set(true);
         self.common.focus.set(Focus::Rename);
     }
@@ -118,6 +149,8 @@ impl RenameData {
 
     fn cancel(&self) {
         self.active.set(false);
+        self.workspace.set(None);
+        self.on_workspace.set(None);
         if let Focus::Rename = self.common.focus.get_untracked() {
             self.common.focus.set(Focus::Workbench);
         }
@@ -131,6 +164,13 @@ impl RenameData {
             .with_untracked(|buffer| buffer.to_string());
         let new_name = new_name.trim();
         if !new_name.is_empty() {
+            if let Some(workspace) = self.workspace.get_untracked() {
+                if let Some(on_confirm) = self.on_workspace.get_untracked() {
+                    on_confirm(workspace, new_name.to_string());
+                }
+                self.cancel();
+                return;
+            }
             let path = self.path.get_untracked();
             let position = self.position.get_untracked();
             let internal_command = self.common.internal_command;

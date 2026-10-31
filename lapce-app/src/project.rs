@@ -290,6 +290,21 @@ impl WorkspaceSet {
     }
 
     /// The workspace a project was last on, falling back to its first one.
+    /// Rename a workspace. Empty names and unknown ids are rejected.
+    pub fn rename(&mut self, id: WorkspaceId, name: impl Into<String>) -> bool {
+        let name = name.into();
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
+        }
+        let Some(workspace) = self.get_mut(id) else {
+            return false;
+        };
+        workspace.name = name.to_string();
+        true
+    }
+
+    /// The workspace a project was last on, falling back to its first one.
     pub fn last_for_project(&self, project: ProjectId) -> Option<&Workspace> {
         if let Some(workspace) = self
             .last_active
@@ -577,5 +592,18 @@ mod tests {
         assert!(workspaces.remember(second));
         assert_eq!(workspaces.active_id(), Some(first));
         assert_eq!(workspaces.last_for_project(ids[0]).unwrap().id(), second);
+    }
+
+    #[test]
+    fn renaming_a_workspace_keeps_its_id_and_rejects_empty_names() {
+        let (_projects, ids) = projects_with(&["/work/a"]);
+        let mut workspaces = WorkspaceSet::new();
+        let id = workspaces.open(ids[0], "a");
+
+        assert!(workspaces.rename(id, "back end"));
+        assert_eq!(workspaces.get(id).unwrap().name(), "back end");
+
+        assert!(!workspaces.rename(id, "   "));
+        assert_eq!(workspaces.get(id).unwrap().name(), "back end");
     }
 }
