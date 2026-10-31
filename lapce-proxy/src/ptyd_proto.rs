@@ -38,6 +38,8 @@ pub enum Request {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
     Spawned { term_id: u64 },
+    /// The shell's OS process id, sent after `Spawned` and before a `Replay`.
+    ProcessId { term_id: u64, pid: u32 },
     /// Buffered history, oldest first, sent once after `Attach`.
     Replay { term_id: u64, data: Vec<u8> },
     Output { term_id: u64, data: Vec<u8> },

@@ -41,6 +41,7 @@ enum Event {
 
 struct RealPty {
     sender: TerminalSender,
+    pid: Option<u32>,
 }
 
 impl PtyBackend for RealPty {
@@ -59,6 +60,10 @@ impl PtyBackend for RealPty {
                 cell_height: 1,
             },
         ));
+    }
+
+    fn pid(&self) -> Option<u32> {
+        self.pid
     }
 
     fn close(&mut self) {
@@ -95,10 +100,14 @@ fn spawn_real(request: &Request, core_rpc: &CoreRpcHandler) -> Result<Box<dyn Pt
         *rows as usize,
     )
     .map_err(|err| err.to_string())?;
+    #[cfg(target_os = "windows")]
+    let pid = terminal.pty.child_watcher().pid().map(|pid| pid.get());
+    #[cfg(not(target_os = "windows"))]
+    let pid = Some(terminal.pty.child().id());
     let sender = TerminalSender::new(terminal.tx.clone(), terminal.poller.clone());
     let rpc = core_rpc.clone();
     thread::spawn(move || terminal.run(rpc));
-    Ok(Box::new(RealPty { sender }))
+    Ok(Box::new(RealPty { sender, pid }))
 }
 
 /// Run the daemon on `listener` until the process is killed. `token` must be the first
@@ -286,6 +295,11 @@ mod tests {
             read_frame::<_, Response>(&mut first).unwrap(),
             Some(Response::Spawned { term_id: 41 })
         );
+        let spawn_pid = match read_frame::<_, Response>(&mut first).unwrap() {
+            Some(Response::ProcessId { term_id: 41, pid }) => pid,
+            other => panic!("expected a process id, got {other:?}"),
+        };
+        assert!(spawn_pid > 0);
         write_frame(
             &mut first,
             &Request::Write {
@@ -310,6 +324,14 @@ mod tests {
             Some(Response::Terminals { ids: vec![41] })
         );
         write_frame(&mut second, &Request::Attach { term_id: 41 }).unwrap();
+        // Reattach reports the same shell process before replaying its output.
+        assert_eq!(
+            read_frame::<_, Response>(&mut second).unwrap(),
+            Some(Response::ProcessId {
+                term_id: 41,
+                pid: spawn_pid
+            })
+        );
         match read_frame::<_, Response>(&mut second).unwrap() {
             Some(Response::Replay { term_id: 41, data }) => {
                 let text = String::from_utf8_lossy(&data);

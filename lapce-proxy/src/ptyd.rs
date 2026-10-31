@@ -18,6 +18,10 @@ pub trait PtyBackend {
     fn write(&mut self, data: &[u8]);
     fn resize(&mut self, cols: u16, rows: u16);
     fn close(&mut self);
+    /// OS process id of the shell, when known.
+    fn pid(&self) -> Option<u32> {
+        None
+    }
 }
 
 type Spawner = Box<dyn FnMut(&Request) -> Result<Box<dyn PtyBackend>, String>>;
@@ -84,16 +88,24 @@ impl Registry {
                             exited: None,
                         },
                     );
-                    vec![Response::Spawned { term_id }]
+                    let mut out = vec![Response::Spawned { term_id }];
+                    if let Some(pid) = self.terminals.get(&term_id).and_then(|e| e.backend.pid()) {
+                        out.push(Response::ProcessId { term_id, pid });
+                    }
+                    out
                 }
                 Err(message) => vec![Response::Error { message }],
             },
             Request::Attach { term_id } => match self.terminals.get(&term_id) {
                 Some(entry) => {
-                    let mut out = vec![Response::Replay {
+                    let mut out = Vec::new();
+                    if let Some(pid) = entry.backend.pid() {
+                        out.push(Response::ProcessId { term_id, pid });
+                    }
+                    out.push(Response::Replay {
                         term_id,
                         data: entry.history.snapshot(),
-                    }];
+                    });
                     if let Some(code) = entry.exited {
                         out.push(Response::Exited { term_id, code });
                     }

@@ -105,6 +105,11 @@ impl DaemonHub {
                             core_rpc.update_terminal(id, data);
                         }
                     }
+                    Response::ProcessId { term_id, pid } => {
+                        if let Some(id) = lookup(term_id) {
+                            core_rpc.terminal_process_id(id, Some(pid));
+                        }
+                    }
                     Response::Exited { term_id, code } => {
                         if let Some(id) = lookup(term_id) {
                             core_rpc.terminal_process_stopped(id, code);
