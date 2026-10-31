@@ -1350,7 +1350,7 @@ pub fn editor_container_view(
     let replace_editor = main_split.replace_editor;
     let replace_active = main_split.common.find.replace_active;
     let replace_focus = main_split.common.find.replace_focus;
-    let debug_breakline = window_tab_data.terminal.breakline;
+    let debug_breakline = window_tab_data.active_terminal().breakline;
 
     let viewport = ed.viewport;
     let screen_lines = ed.screen_lines;
@@ -1535,8 +1535,8 @@ fn editor_gutter_breakpoints(
     e_data: RwSignal<EditorData>,
     icon_padding: f32,
 ) -> impl View {
-    let breakpoints = window_tab_data.terminal.debug.breakpoints;
-    let daps = window_tab_data.terminal.debug.daps;
+    let breakpoints = window_tab_data.active_terminal().debug.breakpoints;
+    let daps = window_tab_data.active_terminal().debug.daps;
     let common = window_tab_data.common.clone();
 
     let (ed, doc, config) = e_data

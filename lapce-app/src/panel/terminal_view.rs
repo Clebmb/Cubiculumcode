@@ -31,11 +31,50 @@ use crate::{
 
 use crate::surface::SurfaceId;
 
+/// One terminal panel per workspace, all mounted, only the active one visible.
+///
+/// `dyn_stack` keeps the view for an unchanged key, so a workspace switch is a style
+/// change and never rebuilds a terminal view (`TerminalView::drop` closes the PTY).
 pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
+    let terminals = window_tab_data.terminals;
+    let workspaces = window_tab_data.workspaces;
+
+    dyn_stack(
+        move || {
+            terminals.with(|panels| {
+                let mut entries = panels
+                    .iter()
+                    .map(|(workspace, panel)| (Some(workspace), panel.clone()))
+                    .collect::<Vec<_>>();
+                entries.push((None, panels.window().clone()));
+                entries
+            })
+        },
+        |(workspace, _)| *workspace,
+        move |(workspace, terminal)| {
+            let window_tab_data = window_tab_data.clone();
+            terminal_panel_data_view(window_tab_data, terminal).style(move |s| {
+                let active = workspaces.with(|set| set.active_id());
+                let visible = match workspace {
+                    Some(workspace) => active == Some(workspace),
+                    None => active.is_none(),
+                };
+                s.apply_if(!visible, |s| s.hide())
+            })
+        },
+    )
+    .style(|s| s.size_pct(100.0, 100.0))
+    .debug_name("Terminal Panel")
+}
+
+fn terminal_panel_data_view(
+    window_tab_data: Rc<WindowTabData>,
+    terminal: TerminalPanelData,
+) -> impl View {
     let focus = window_tab_data.common.focus;
     stack((
-        terminal_tab_header(window_tab_data.clone()),
-        terminal_tab_content(window_tab_data.clone()),
+        terminal_tab_header(window_tab_data.clone(), terminal.clone()),
+        terminal_tab_content(terminal),
     ))
     .on_event_cont(EventListener::PointerDown, move |_| {
         if focus.get_untracked() != Focus::Panel(PanelKind::Terminal) {
@@ -46,8 +85,10 @@ pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     .debug_name("Terminal Panel")
 }
 
-fn terminal_tab_header(window_tab_data: Rc<WindowTabData>) -> impl View {
-    let terminal = window_tab_data.terminal.clone();
+fn terminal_tab_header(
+    window_tab_data: Rc<WindowTabData>,
+    terminal: TerminalPanelData,
+) -> impl View {
     let config = window_tab_data.common.config;
     let focus = window_tab_data.common.focus;
     let active_index = move || terminal.tab_info.with(|info| info.active);
@@ -375,8 +416,7 @@ fn terminal_tab_split(
     .style(|s| s.size_pct(100.0, 100.0))
 }
 
-fn terminal_tab_content(window_tab_data: Rc<WindowTabData>) -> impl View {
-    let terminal = window_tab_data.terminal.clone();
+fn terminal_tab_content(terminal: TerminalPanelData) -> impl View {
     tab(
         move || terminal.tab_info.with(|info| info.active),
         move || terminal.tab_info.with(|info| info.tabs.clone()),

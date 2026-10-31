@@ -13,6 +13,8 @@ use lapce_rpc::{
     terminal::{TermId, TerminalProfile},
 };
 
+use indexmap::IndexMap;
+
 use super::{data::TerminalData, tab::TerminalTabData};
 use crate::{
     debug::{
@@ -23,6 +25,7 @@ use crate::{
     keypress::{EventRef, KeyPressData, KeyPressFocus, KeyPressHandle},
     main_split::MainSplitData,
     panel::kind::PanelKind,
+    project::WorkspaceId,
     window_tab::{CommonData, Focus},
     workspace::LapceWorkspace,
 };
@@ -50,6 +53,55 @@ impl TerminalTabInfo {
     }
 }
 
+/// The terminal panels of one window, one per workspace.
+///
+/// A workspace's terminals live in its own panel, so switching workspace only changes
+/// which panel is visible. The panels and their views stay mounted: `terminal_view`
+/// closes the PTY when its view is dropped, so a switch must never rebuild them
+/// (`docs/layout.md`).
+///
+/// The window's own panel is the fallback for a window with no workspace model (a
+/// path-less or remote window); it is never shown while a workspace is active.
+#[derive(Clone)]
+pub struct TerminalPanels {
+    window: TerminalPanelData,
+    by_workspace: IndexMap<WorkspaceId, TerminalPanelData>,
+}
+
+impl TerminalPanels {
+    pub fn new(window: TerminalPanelData) -> Self {
+        Self {
+            window,
+            by_workspace: IndexMap::new(),
+        }
+    }
+
+    pub fn window(&self) -> &TerminalPanelData {
+        &self.window
+    }
+
+    pub fn get(&self, workspace: WorkspaceId) -> Option<&TerminalPanelData> {
+        self.by_workspace.get(&workspace)
+    }
+
+    /// Panels in creation order, so the view list is stable across renders.
+    pub fn iter(&self) -> impl Iterator<Item = (WorkspaceId, &TerminalPanelData)> {
+        self.by_workspace.iter().map(|(id, panel)| (*id, panel))
+    }
+
+    /// The panel for `workspace`, created on first activation.
+    ///
+    /// Creation is lazy so a launch with several restored workspaces starts one shell
+    /// (the active workspace's), not one per workspace.
+    pub fn ensure(
+        &mut self,
+        workspace: WorkspaceId,
+        make: impl FnOnce() -> TerminalPanelData,
+    ) -> &TerminalPanelData {
+        self.by_workspace.entry(workspace).or_insert_with(make)
+    }
+}
+
 #[derive(Clone)]
 pub struct TerminalPanelData {
     pub cx: Scope,
@@ -64,17 +116,12 @@ pub struct TerminalPanelData {
 impl TerminalPanelData {
     pub fn new(
         workspace: Arc<LapceWorkspace>,
-        profile: Option<TerminalProfile>,
         common: Rc<CommonData>,
         main_split: MainSplitData,
     ) -> Self {
-        let terminal_tab =
-            TerminalTabData::new(workspace.clone(), profile, common.clone());
-
         let cx = common.scope;
 
-        let tabs =
-            im::vector![(terminal_tab.scope.create_rw_signal(0), terminal_tab)];
+        let tabs = im::Vector::new();
         let tab_info = TerminalTabInfo { active: 0, tabs };
         let tab_info = cx.create_rw_signal(tab_info);
 
@@ -188,6 +235,18 @@ impl TerminalPanelData {
     /// Create a terminal tab and hand it back so callers can record its surface.
     pub fn new_tab(&self, profile: Option<TerminalProfile>) -> TerminalTabData {
         self.new_tab_run_debug(None, profile)
+    }
+
+    /// Make sure the panel has a terminal, creating one when it is empty.
+    ///
+    /// Returns the tab that is (now) active. Panels are created empty and get their
+    /// first shell here, so a launch with several restored workspaces starts one
+    /// shell (the active workspace's), not one per workspace.
+    pub fn ensure_tab(&self, profile: Option<TerminalProfile>) -> TerminalTabData {
+        if let Some(tab) = self.active_tab(false) {
+            return tab;
+        }
+        self.new_tab(profile)
     }
 
     /// Create a new terminal tab with the given run debug process.  

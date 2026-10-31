@@ -37,7 +37,7 @@ pub fn debug_panel(
     position: PanelPosition,
 ) -> impl View {
     let config = window_tab_data.common.config;
-    let terminal = window_tab_data.terminal.clone();
+    let terminal = window_tab_data.active_terminal();
     let internal_command = window_tab_data.common.internal_command;
 
     PanelBuilder::new(config, position)
@@ -331,8 +331,8 @@ fn debug_processes(
 }
 
 fn variables_view(window_tab_data: Rc<WindowTabData>) -> impl View {
-    let terminal = window_tab_data.terminal.clone();
-    let local_terminal = window_tab_data.terminal.clone();
+    let terminal = window_tab_data.active_terminal();
+    let local_terminal = window_tab_data.active_terminal();
     let ui_line_height = window_tab_data.common.ui_line_height;
     let config = window_tab_data.common.config;
     container(
@@ -628,7 +628,7 @@ fn debug_stack_traces(
 }
 
 fn breakpoints_view(window_tab_data: Rc<WindowTabData>) -> impl View {
-    let breakpoints = window_tab_data.terminal.debug.breakpoints;
+    let breakpoints = window_tab_data.active_terminal().debug.breakpoints;
     let config = window_tab_data.common.config;
     let workspace = window_tab_data.common.workspace.clone();
     let available_width = create_rw_signal(0.0);

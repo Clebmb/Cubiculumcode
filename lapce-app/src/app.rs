@@ -2296,7 +2296,6 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 name,
                 heading,
                 active,
-                project,
                 workspace,
                 ..
             } = row;
@@ -2316,13 +2315,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     let Some(workspace_id) = workspace else {
                         return;
                     };
-                    workspaces.update(|set| {
-                        set.set_active(workspace_id);
-                    });
-                    projects.update(|manager| {
-                        manager.set_active(project);
-                    });
-                    tab.activate_project(project);
+                    tab.activate_workspace(workspace_id);
                 })
         },
     )

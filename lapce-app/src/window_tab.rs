@@ -94,7 +94,7 @@ use crate::{
     source_control::SourceControlData,
     terminal::{
         event::{TermEvent, TermNotification, terminal_update_process},
-        panel::TerminalPanelData,
+        panel::{TerminalPanelData, TerminalPanels},
     },
     tracing::*,
     window::WindowCommonData,
@@ -177,7 +177,9 @@ impl std::fmt::Debug for CommonData {
     }
 }
 
-use crate::project::{ProjectId, ProjectManager, ProxyTable, WorkspaceSet};
+use crate::project::{
+    ProjectId, ProjectManager, ProxyTable, WorkspaceId, WorkspaceSet,
+};
 use crate::surface::{BottomScope, Dock, Surface, SurfaceId, SurfaceKind};
 
 #[derive(Clone)]
@@ -190,6 +192,8 @@ pub struct WindowTabData {
     pub file_explorer: FileExplorerData,
     pub panel: PanelData,
     pub terminal: TerminalPanelData,
+    /// One terminal panel per workspace; the view shows the active one.
+    pub terminals: RwSignal<TerminalPanels>,
     pub plugin: PluginData,
     pub code_action: RwSignal<CodeActionData>,
     pub code_lens: RwSignal<Option<ViewId>>,
@@ -322,18 +326,11 @@ impl WindowTabData {
             .unwrap_or("workspace")
             .to_string();
         let mut workspaces = self.workspaces.get_untracked();
-        let _ = workspaces.open(project, name);
+        let workspace = workspaces.open(project, name);
         self.workspaces.set(workspaces);
 
-        self.common.project.set(Some(project));
-        self.common
-            .active_workspace
-            .set(Some(Arc::new(LapceWorkspace {
-                kind: LapceWorkspaceType::Local,
-                path: Some(path.clone()),
-                last_open: 0,
-            })));
-        self.file_explorer.set_root_path(path);
+        self.activate_project(project);
+        self.activate_workspace(workspace);
     }
 
     /// Make an already-known `project` the active one, spawning its proxy if needed.
@@ -361,6 +358,126 @@ impl WindowTabData {
                 last_open: 0,
             })));
         self.file_explorer.set_root_path(root);
+    }
+
+    /// Make `workspace` the active one, in place.
+    ///
+    /// Only pointers change: no window tab is rebuilt and no terminal is touched. The
+    /// workspace's terminal panel is created on first activation, with one shell, so a
+    /// workspace lands on a terminal the first time it is opened.
+    pub fn activate_workspace(&self, workspace: WorkspaceId) {
+        let mut set = self.workspaces.get_untracked();
+        if !set.set_active(workspace) {
+            return;
+        }
+        let project = set.get(workspace).map(|workspace| workspace.project());
+        self.workspaces.set(set);
+
+        if let Some(project) = project {
+            self.projects.update(|manager| {
+                manager.set_active(project);
+            });
+            self.activate_project(project);
+        }
+
+        self.ensure_workspace_terminal(workspace).ensure_tab(
+            self.common
+                .config
+                .get_untracked()
+                .terminal
+                .get_default_profile(),
+        );
+    }
+
+    /// The terminal panel the visible workbench belongs to.
+    ///
+    /// A path-less window has no workspace model and keeps using the window's own
+    /// panel.
+    pub fn active_terminal(&self) -> TerminalPanelData {
+        self.workspaces
+            .with_untracked(|set| set.active_id())
+            .and_then(|workspace| {
+                self.terminals
+                    .with_untracked(|panels| panels.get(workspace).cloned())
+            })
+            .unwrap_or_else(|| self.terminal.clone())
+    }
+
+    /// The panel that owns `term_id`.
+    ///
+    /// Terminal events name a terminal, not a dock: a background workspace's process
+    /// can exit while another workspace is visible, so routing by the active panel
+    /// would miss it and leak the tab.
+    pub fn terminal_for_term(&self, term_id: &TermId) -> Option<TerminalPanelData> {
+        self.terminals
+            .with_untracked(|panels| {
+                panels
+                    .iter()
+                    .find(|(_, panel)| panel.get_terminal(term_id).is_some())
+                    .map(|(_, panel)| panel.clone())
+            })
+            .or_else(|| {
+                self.terminal
+                    .get_terminal(term_id)
+                    .map(|_| self.terminal.clone())
+            })
+    }
+
+    /// Give the workspace that is active at launch its terminal, and only that one.
+    pub fn ensure_active_terminal(&self) {
+        let profile = self
+            .common
+            .config
+            .get_untracked()
+            .terminal
+            .get_default_profile();
+        match self.workspaces.with_untracked(|set| set.active_id()) {
+            Some(workspace) => {
+                self.ensure_workspace_terminal(workspace)
+                    .ensure_tab(profile);
+            }
+            None => {
+                self.terminal.ensure_tab(profile);
+            }
+        }
+    }
+
+    /// The workspace's terminal panel, created the first time it is needed.
+    fn ensure_workspace_terminal(&self, workspace: WorkspaceId) -> TerminalPanelData {
+        if let Some(panel) = self
+            .terminals
+            .with_untracked(|panels| panels.get(workspace).cloned())
+        {
+            return panel;
+        }
+
+        let root = self.workspaces.with_untracked(|set| {
+            set.get(workspace).and_then(|workspace| {
+                self.projects
+                    .get_untracked()
+                    .get(workspace.project())
+                    .map(|project| project.root().to_path_buf())
+            })
+        });
+        let workspace_data = Arc::new(LapceWorkspace {
+            kind: LapceWorkspaceType::Local,
+            path: root,
+            last_open: 0,
+        });
+        let common = self.common.clone();
+        let main_split = self.main_split.clone();
+        self.terminals.update(|panels| {
+            panels.ensure(workspace, || {
+                TerminalPanelData::new(
+                    workspace_data.clone(),
+                    common.clone(),
+                    main_split.clone(),
+                )
+            });
+        });
+        self.terminals
+            .with_untracked(|panels| panels.get(workspace).cloned())
+            .expect("the panel was just inserted")
     }
 
     /// Give `project` its own proxy rooted at `path`, unless it already has one.
@@ -602,12 +719,9 @@ impl WindowTabData {
                 )
             });
 
-        let terminal = TerminalPanelData::new(
-            workspace.clone(),
-            common.config.get_untracked().terminal.get_default_profile(),
-            common.clone(),
-            main_split.clone(),
-        );
+        let terminal =
+            TerminalPanelData::new(workspace.clone(), common.clone(), main_split.clone());
+        let terminals = cx.create_rw_signal(TerminalPanels::new(terminal.clone()));
         if let Some(workspace_info) = workspace_info.as_ref() {
             terminal.debug.breakpoints.set(
                 workspace_info
@@ -641,13 +755,18 @@ impl WindowTabData {
 
         {
             let notification = create_signal_from_channel(term_notification_rx);
-            let terminal = terminal.clone();
+            let terminals = terminals;
             cx.create_effect(move |_| {
                 notification.with(|notification| {
                     if let Some(notification) = notification.as_ref() {
                         match notification {
                             TermNotification::SetTitle { term_id, title } => {
-                                terminal.set_title(term_id, title);
+                                terminals.with_untracked(|panels| {
+                                    panels.window().set_title(term_id, title);
+                                    for (_, panel) in panels.iter() {
+                                        panel.set_title(term_id, title);
+                                    }
+                                });
                             }
                             TermNotification::RequestPaint => {
                                 view_id.get_untracked().request_paint();
@@ -746,6 +865,7 @@ impl WindowTabData {
             palette,
             main_split,
             terminal,
+            terminals,
             panel,
             file_explorer,
             code_action,
@@ -775,47 +895,59 @@ impl WindowTabData {
             common,
         };
 
+        window_tab_data.ensure_active_terminal();
+
         {
-            // Keep the active workspace's bottom strip in step with the terminal panel.
-            // Every close path mutates `tab_info` — the tab button, the command, and a
-            // process exiting — so watching it covers all of them, not just the ones
-            // that happen to have `WindowTabData` in scope.
+            // Keep every workspace's bottom strip in step with its terminal panel.
+            // Every close path mutates a panel's `tab_info` — the tab button, the
+            // command, and a process exiting — so watching the panels covers all of
+            // them, not just the ones that happen to have `WindowTabData` in scope.
             let data = window_tab_data.clone();
             cx.create_effect(move |_| {
-                let ids = data.terminal.tab_info.with(|info| {
-                    info.tabs
+                let panels = data.terminals.with(|panels| {
+                    panels
                         .iter()
-                        .map(|(_, tab)| {
-                            SurfaceId::from_parts(
-                                SurfaceKind::Terminal,
-                                tab.terminal_tab_id.to_raw(),
-                            )
+                        .map(|(workspace, panel)| {
+                            let ids = panel.tab_info.with(|info| {
+                                info.tabs
+                                    .iter()
+                                    .map(|(_, tab)| {
+                                        SurfaceId::from_parts(
+                                            SurfaceKind::Terminal,
+                                            tab.terminal_tab_id.to_raw(),
+                                        )
+                                    })
+                                    .collect::<Vec<_>>()
+                            });
+                            (workspace, ids)
                         })
                         .collect::<Vec<_>>()
                 });
                 data.workspaces.update(|workspaces| {
-                    let Some(workspace) = workspaces.active_mut() else {
-                        return;
-                    };
-                    let strip = workspace.docks_mut().strip_mut(Dock::Bottom);
+                    for (workspace, ids) in panels {
+                        let Some(workspace) = workspaces.get_mut(workspace) else {
+                            continue;
+                        };
+                        let strip = workspace.docks_mut().strip_mut(Dock::Bottom);
 
-                    let stale = strip
-                        .tabs()
-                        .iter()
-                        .map(|surface| surface.id())
-                        .filter(|id| !ids.contains(id))
-                        .collect::<Vec<_>>();
-                    for id in stale {
-                        strip.close(id);
-                    }
+                        let stale = strip
+                            .tabs()
+                            .iter()
+                            .map(|surface| surface.id())
+                            .filter(|id| !ids.contains(id))
+                            .collect::<Vec<_>>();
+                        for id in stale {
+                            strip.close(id);
+                        }
 
-                    for id in ids {
-                        if !strip.contains(id) {
-                            strip.push(Surface::new(
-                                id,
-                                SurfaceKind::Terminal,
-                                String::new(),
-                            ));
+                        for id in ids {
+                            if !strip.contains(id) {
+                                strip.push(Surface::new(
+                                    id,
+                                    SurfaceKind::Terminal,
+                                    String::new(),
+                                ));
+                            }
                         }
                     }
                 });
@@ -1330,7 +1462,8 @@ impl WindowTabData {
 
             // ==== Terminal ====
             NewWorkspace => {
-                let tab = self.terminal.new_tab(
+                let terminal = self.active_terminal();
+                let tab = terminal.new_tab(
                     self.common
                         .config
                         .get_untracked()
@@ -1344,12 +1477,9 @@ impl WindowTabData {
                 self.common.focus.set(Focus::Panel(PanelKind::Terminal));
             }
             CloseTerminalTab => {
-                self.terminal.close_tab(None);
-                if self
-                    .terminal
-                    .tab_info
-                    .with_untracked(|info| info.tabs.is_empty())
-                {
+                let terminal = self.active_terminal();
+                terminal.close_tab(None);
+                if terminal.tab_info.with_untracked(|info| info.tabs.is_empty()) {
                     if self.panel.is_panel_visible(&PanelKind::Terminal) {
                         self.panel.hide_panel(&PanelKind::Terminal);
                     }
@@ -1362,14 +1492,14 @@ impl WindowTabData {
                 }
             }
             NextTerminalTab => {
-                self.terminal.next_tab();
+                self.active_terminal().next_tab();
                 if !self.panel.is_panel_visible(&PanelKind::Terminal) {
                     self.panel.show_panel(&PanelKind::Terminal);
                 }
                 self.common.focus.set(Focus::Panel(PanelKind::Terminal));
             }
             PreviousTerminalTab => {
-                self.terminal.previous_tab();
+                self.active_terminal().previous_tab();
                 if !self.panel.is_panel_visible(&PanelKind::Terminal) {
                     self.panel.show_panel(&PanelKind::Terminal);
                 }
@@ -1437,9 +1567,10 @@ impl WindowTabData {
 
             // ==== Running / Debugging ====
             RunAndDebugRestart => {
-                let active_term = self.terminal.debug.active_term.get_untracked();
+                let terminal = self.active_terminal();
+                let active_term = terminal.debug.active_term.get_untracked();
                 if let Some(is_debug) = active_term
-                    .and_then(|term_id| self.terminal.restart_run_debug(term_id))
+                    .and_then(|term_id| terminal.restart_run_debug(term_id))
                 {
                     self.panel.show_panel(&PanelKind::Terminal);
                     if is_debug {
@@ -1450,9 +1581,10 @@ impl WindowTabData {
                 }
             }
             RunAndDebugStop => {
-                let active_term = self.terminal.debug.active_term.get_untracked();
+                let terminal = self.active_terminal();
+                let active_term = terminal.debug.active_term.get_untracked();
                 if let Some(term_id) = active_term {
-                    self.terminal.stop_run_debug(term_id);
+                    terminal.stop_run_debug(term_id);
                 }
             }
 
@@ -1511,6 +1643,7 @@ impl WindowTabData {
                 let workspace = set.open(project, format!("workspace {number}"));
                 set.set_active(workspace);
                 self.workspaces.set(set);
+                self.activate_workspace(workspace);
             }
 
             ToggleBottomScope => {
@@ -2197,20 +2330,21 @@ impl WindowTabData {
                     .save_jump_location(path, offset, scroll_offset);
             }
             InternalCommand::NewTerminal { profile } => {
-                let tab = self.terminal.new_tab(profile);
+                let terminal = self.active_terminal();
+                let tab = terminal.new_tab(profile);
                 self.record_terminal_surface(tab.terminal_tab_id);
             }
             InternalCommand::SplitTerminal { term_id } => {
-                self.terminal.split(term_id);
+                self.active_terminal().split(term_id);
             }
             InternalCommand::SplitTerminalNext { term_id } => {
-                self.terminal.split_next(term_id);
+                self.active_terminal().split_next(term_id);
             }
             InternalCommand::SplitTerminalPrevious { term_id } => {
-                self.terminal.split_previous(term_id);
+                self.active_terminal().split_previous(term_id);
             }
             InternalCommand::SplitTerminalExchange { term_id } => {
-                self.terminal.split_exchange(term_id);
+                self.active_terminal().split_exchange(term_id);
             }
             InternalCommand::RunAndDebug { mode, config } => {
                 self.run_and_debug(cx, &mode, &config);
@@ -2325,7 +2459,7 @@ impl WindowTabData {
                 self.common.proxy_status.set(Some(status));
             }
             InternalCommand::DapFrameScopes { dap_id, frame_id } => {
-                self.terminal.dap_frame_scopes(dap_id, frame_id);
+                self.active_terminal().dap_frame_scopes(dap_id, frame_id);
             }
             InternalCommand::OpenVoltView { volt_id } => {
                 self.main_split.open_volt_view(volt_id);
@@ -2364,7 +2498,7 @@ impl WindowTabData {
                 tab_index,
                 terminal_index,
             } => {
-                let Some(tab) = self.terminal.tab_info.with_untracked(|x| {
+                let Some(tab) = self.active_terminal().tab_info.with_untracked(|x| {
                     x.tabs.iter().find_map(|(index, data)| {
                         if index.get_untracked() == tab_index {
                             Some(data.clone())
@@ -2392,10 +2526,16 @@ impl WindowTabData {
                 view_id.request_paint();
             }
             InternalCommand::StopTerminal { term_id } => {
-                self.terminal.stop_run_debug(term_id);
+                if let Some(terminal) = self.terminal_for_term(&term_id) {
+                    terminal.stop_run_debug(term_id);
+                }
             }
             InternalCommand::RestartTerminal { term_id } => {
-                if let Some(is_debug) = self.terminal.restart_run_debug(term_id) {
+                let panel = self.terminal_for_term(&term_id);
+                if let Some(is_debug) = panel
+                    .as_ref()
+                    .and_then(|terminal| terminal.restart_run_debug(term_id))
+                {
                     self.panel.show_panel(&PanelKind::Terminal);
                     if is_debug {
                         self.panel.show_panel(&PanelKind::Debug);
@@ -2509,9 +2649,11 @@ impl WindowTabData {
                 {
                     tracing::error!("{:?}", err);
                 }
-                self.terminal.terminal_stopped(term_id, *exit_code);
+                if let Some(terminal) = self.terminal_for_term(term_id) {
+                    terminal.terminal_stopped(term_id, *exit_code);
+                }
                 if self
-                    .terminal
+                    .active_terminal()
                     .tab_info
                     .with_untracked(|info| info.tabs.is_empty())
                 {
@@ -2522,7 +2664,9 @@ impl WindowTabData {
                 }
             }
             CoreNotification::TerminalLaunchFailed { term_id, error } => {
-                self.terminal.launch_failed(term_id, error);
+                if let Some(terminal) = self.terminal_for_term(term_id) {
+                    terminal.launch_failed(term_id, error);
+                }
             }
             CoreNotification::RunInTerminal { config } => {
                 self.run_in_terminal(cx, &RunDebugMode::Debug, config, true);
@@ -2531,7 +2675,9 @@ impl WindowTabData {
                 term_id,
                 process_id,
             } => {
-                self.terminal.set_process_id(term_id, *process_id);
+                if let Some(terminal) = self.terminal_for_term(term_id) {
+                    terminal.set_process_id(term_id, *process_id);
+                }
             }
             CoreNotification::DapStopped {
                 dap_id,
@@ -2540,14 +2686,14 @@ impl WindowTabData {
                 variables,
             } => {
                 self.show_panel(PanelKind::Debug);
-                self.terminal
+                self.active_terminal()
                     .dap_stopped(dap_id, stopped, stack_frames, variables);
             }
             CoreNotification::OpenPaths { paths } => {
                 self.open_paths(paths);
             }
             CoreNotification::DapContinued { dap_id } => {
-                self.terminal.dap_continued(dap_id);
+                self.active_terminal().dap_continued(dap_id);
             }
             CoreNotification::DapBreakpointsResp {
                 path, breakpoints, ..
@@ -2675,7 +2821,7 @@ impl WindowTabData {
             Focus::Rename => Some(keypress.key_down(event, &self.rename)),
             Focus::AboutPopup => Some(keypress.key_down(event, &self.about_data)),
             Focus::Panel(PanelKind::Terminal) => {
-                self.terminal.key_down(event, &keypress)
+                self.active_terminal().key_down(event, &keypress)
             }
             Focus::Panel(PanelKind::Search) => {
                 Some(keypress.key_down(event, &self.global_search))
@@ -3097,13 +3243,11 @@ impl WindowTabData {
     }
 
     pub fn show_panel(&self, kind: PanelKind) {
+        let terminal = self.active_terminal();
         if kind == PanelKind::Terminal
-            && self
-                .terminal
-                .tab_info
-                .with_untracked(|info| info.tabs.is_empty())
+            && terminal.tab_info.with_untracked(|info| info.tabs.is_empty())
         {
-            let tab = self.terminal.new_tab(
+            let tab = terminal.new_tab(
                 self.common
                     .config
                     .get_untracked()
@@ -3163,8 +3307,9 @@ impl WindowTabData {
     ) {
         // if not from dap, then run prelaunch first
         let is_prelaunch = !from_dap;
+        let terminal = self.active_terminal();
         let term_id = if let Some(terminal) =
-            self.terminal.get_stopped_run_debug_terminal(mode, config)
+            terminal.get_stopped_run_debug_terminal(mode, config)
         {
             terminal.new_process(Some(RunDebugProcess {
                 mode: *mode,
@@ -3176,7 +3321,7 @@ impl WindowTabData {
 
             terminal.term_id
         } else {
-            let new_terminal_tab = self.terminal.new_tab_run_debug(
+            let new_terminal_tab = terminal.new_tab_run_debug(
                 Some(RunDebugProcess {
                     mode: *mode,
                     config: config.clone(),
@@ -3190,10 +3335,10 @@ impl WindowTabData {
             new_terminal_tab.active_terminal(false).unwrap().term_id
         };
         self.common.focus.set(Focus::Panel(PanelKind::Terminal));
-        self.terminal.focus_terminal(term_id);
+        terminal.focus_terminal(term_id);
 
-        self.terminal.debug.active_term.set(Some(term_id));
-        self.terminal.debug.daps.update(|daps| {
+        terminal.debug.active_term.set(Some(term_id));
+        terminal.debug.daps.update(|daps| {
             daps.insert(
                 config.dap_id,
                 DapData::new(cx, config.dap_id, term_id, self.common.clone()),
