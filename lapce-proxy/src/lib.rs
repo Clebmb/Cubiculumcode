@@ -10,6 +10,7 @@ pub mod ptyd_hub;
 pub mod ptyd_proto;
 pub mod ptyd_server;
 pub mod ring;
+pub mod shell_integration;
 pub mod terminal;
 pub mod watcher;
 

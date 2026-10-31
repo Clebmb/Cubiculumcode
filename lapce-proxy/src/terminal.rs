@@ -296,12 +296,27 @@ impl Terminal {
     }
 
     fn program(profile: &TerminalProfile) -> Option<Shell> {
+        let integrate = cfg!(windows) && crate::shell_integration::enabled();
         if let Some(command) = &profile.command {
-            if let Some(arguments) = &profile.arguments {
-                Some(Shell::new(command.to_owned(), arguments.to_owned()))
-            } else {
-                Some(Shell::new(command.to_owned(), Vec::new()))
+            let arguments = profile.arguments.clone().unwrap_or_default();
+            // A bare PowerShell gets the prompt hook; any explicit arguments mean the
+            // user configured the shell themselves, so leave it alone.
+            if integrate
+                && arguments.is_empty()
+                && crate::shell_integration::is_powershell(command)
+            {
+                return Some(Shell::new(
+                    command.to_owned(),
+                    crate::shell_integration::powershell_args(),
+                ));
             }
+            Some(Shell::new(command.to_owned(), arguments))
+        } else if integrate {
+            // The Windows default shell is PowerShell.
+            Some(Shell::new(
+                "powershell.exe".to_string(),
+                crate::shell_integration::powershell_args(),
+            ))
         } else {
             None
         }
