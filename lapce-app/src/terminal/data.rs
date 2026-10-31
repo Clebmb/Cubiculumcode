@@ -62,6 +62,8 @@ pub struct TerminalData {
     pub command_running: RwSignal<bool>,
     /// OSC 133 prompt starts, as `line - topmost` offsets so scrolling does not stale them.
     pub prompt_marks: RwSignal<Vec<i64>>,
+    /// Whether the shell has supplied a title; until then the cwd is the tab title.
+    pub title_from_shell: RwSignal<bool>,
     pub common: Rc<CommonData>,
 }
 
@@ -426,6 +428,7 @@ impl TerminalData {
         let current_dir = cx.create_rw_signal(None);
         let command_running = cx.create_rw_signal(false);
         let prompt_marks = cx.create_rw_signal(Vec::new());
+        let title_from_shell = cx.create_rw_signal(false);
 
         Self {
             scope: cx,
@@ -438,6 +441,7 @@ impl TerminalData {
             current_dir,
             command_running,
             prompt_marks,
+            title_from_shell,
             run_debug,
             mode,
             visual_mode,
@@ -864,6 +868,13 @@ impl TerminalData {
                     .with_untracked(|run_debug| run_debug.is_some()))
     }
 
+    pub fn set_cwd(&self, cwd: PathBuf) {
+        if !self.title_from_shell.get_untracked() {
+            self.title.set(title_for_cwd(&cwd));
+        }
+        self.current_dir.set(Some(cwd));
+    }
+
     pub fn add_prompt_mark(&self, offset: i64) {
         self.prompt_marks.update(|marks| {
             if marks.last() == Some(&offset) {
@@ -984,6 +995,14 @@ fn search_start(
         (_, SearchDirection::Forward) => Point::new(topmost, Column(0)),
         (_, SearchDirection::Backward) => Point::new(bottommost, last_column),
     }
+}
+
+fn title_for_cwd(cwd: &PathBuf) -> String {
+    cwd.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| cwd.display().to_string())
 }
 
 fn prompt_target(
@@ -1134,6 +1153,12 @@ mod tests {
         assert!(!TerminalStatus::Idle.needs_close_confirmation());
         assert!(!TerminalStatus::Done.needs_close_confirmation());
         assert!(!TerminalStatus::Exited.needs_close_confirmation());
+    }
+
+    #[test]
+    fn cwd_sets_a_fallback_tab_title() {
+        let path = std::env::temp_dir().join("pentacode title");
+        assert_eq!(title_for_cwd(&path), "pentacode title");
     }
 
     #[test]

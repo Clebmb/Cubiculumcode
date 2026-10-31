@@ -446,12 +446,13 @@ impl TerminalPanelData {
     pub fn set_title(&self, term_id: &TermId, title: &str) {
         if let Some(t) = self.get_terminal(term_id) {
             t.title.set(title.to_string());
+            t.title_from_shell.set(true);
         }
     }
 
     pub fn set_cwd(&self, term_id: &TermId, cwd: PathBuf) {
         if let Some(t) = self.get_terminal(term_id) {
-            t.current_dir.set(Some(cwd));
+            t.set_cwd(cwd);
         }
     }
 
