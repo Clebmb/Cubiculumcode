@@ -74,6 +74,8 @@ pub struct TerminalView {
     search_anchor: ReadSignal<Option<(String, TermPoint, TermPoint)>>,
     internal_command: Listener<InternalCommand>,
     workspace: Arc<LapceWorkspace>,
+    /// The shell's last reported directory, where relative links are resolved first.
+    current_dir: ReadSignal<Option<std::path::PathBuf>>,
     hyper_regs: Vec<Regex>,
     previous_mouse_action: MouseAction,
     current_mouse_action: MouseAction,
@@ -90,6 +92,7 @@ pub fn terminal_view(
     search_anchor: ReadSignal<Option<(String, TermPoint, TermPoint)>>,
     internal_command: Listener<InternalCommand>,
     workspace: Arc<LapceWorkspace>,
+    current_dir: ReadSignal<Option<std::path::PathBuf>>,
 ) -> TerminalView {
     let id = ViewId::new();
 
@@ -151,6 +154,7 @@ pub fn terminal_view(
         search_anchor,
         internal_command,
         workspace,
+        current_dir,
         hyper_regs: vec![reg],
         previous_mouse_action: Default::default(),
         current_mouse_action: Default::default(),
@@ -227,11 +231,14 @@ impl TerminalView {
             {
                 let hyperlink = match_str.as_str();
                 let (file, line, col) = parse_file_location(hyperlink)?;
-                let parent_path = self.workspace.path.as_ref()?;
-                let path = parent_path.join(file);
-                if !path.exists() {
-                    return None;
-                }
+                // Relative links are resolved against the shell's own directory first, then
+                // the window's workspace; absolute paths ignore both.
+                let cwd = self.current_dir.get_untracked();
+                let path = cwd
+                    .iter()
+                    .chain(self.workspace.path.iter())
+                    .map(|base| base.join(file))
+                    .find(|candidate| candidate.exists())?;
                 self.internal_command.send(InternalCommand::JumpToLocation {
                     location: EditorLocation {
                         path,

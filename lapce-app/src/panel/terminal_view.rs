@@ -418,6 +418,7 @@ fn terminal_tab_split(
                     terminal.search_anchor.read_only(),
                     internal_command,
                     workspace.clone(),
+                    terminal.current_dir.read_only(),
                 );
                 let view_id = terminal_view.id();
                 let have_task = terminal.run_debug.get_untracked().is_some();
