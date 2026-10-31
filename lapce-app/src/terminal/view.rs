@@ -125,8 +125,7 @@ pub fn terminal_view(
         is_focused
     });
 
-    // for rust
-    let reg = regex::Regex::new("[\\w\\\\/-]+\\.(rs)?(toml)?:\\d+(:\\d+)?").unwrap();
+    let reg = file_link_regex();
 
     TerminalView {
         id,
@@ -145,6 +144,37 @@ pub fn terminal_view(
         previous_mouse_action: Default::default(),
         current_mouse_action: Default::default(),
     }
+}
+
+
+/// Parse `path:line[:column]` from a terminal link.
+///
+/// Splitting on every colon would turn `C:\src\main.rs:12` into a drive and a
+/// path fragment. Peel the trailing numbers off instead, leaving the drive
+/// prefix untouched.
+fn parse_file_location(text: &str) -> Option<(&str, u32, u32)> {
+    fn trailing_number(text: &str) -> Option<(u32, &str)> {
+        let colon = text.rfind(':')?;
+        let number = text[colon + 1..].parse::<u32>().ok()?;
+        Some((number, &text[..colon]))
+    }
+
+    let (last, before_last) = trailing_number(text.trim())?;
+    let (line, column, path) = match trailing_number(before_last) {
+        Some((second, before_second)) => (second, last, before_second),
+        None => (last, 0, before_last),
+    };
+    if path.is_empty() || !path.contains('.') {
+        return None;
+    }
+    Some((path, line, column))
+}
+
+fn file_link_regex() -> regex::Regex {
+    regex::Regex::new(
+        r"(?:[A-Za-z]:)?[\w./\-]+\.(?:rs|toml|md|json|ya?ml|js|tsx?|jsx|py|go|c|h|cpp|hpp|cs|java|kt|sh|ps1|txt|log|html|css|scss|sql|lua|rb|php|swift):\d+(?::\d+)?",
+    )
+    .unwrap()
 }
 
 impl TerminalView {
@@ -185,19 +215,15 @@ impl TerminalView {
                 self.hyper_regs.iter().find_map(|x| x.find(&content))
             {
                 let hyperlink = match_str.as_str();
-                let content: Vec<&str> = hyperlink.split(':').collect();
-                let (file, line, col) = (
-                    content.first()?,
-                    content.get(1).and_then(|x: &&str| x.parse::<u32>().ok())?,
-                    content
-                        .get(2)
-                        .and_then(|x: &&str| x.parse::<u32>().ok())
-                        .unwrap_or(0),
-                );
+                let (file, line, col) = parse_file_location(hyperlink)?;
                 let parent_path = self.workspace.path.as_ref()?;
+                let path = parent_path.join(file);
+                if !path.exists() {
+                    return None;
+                }
                 self.internal_command.send(InternalCommand::JumpToLocation {
                     location: EditorLocation {
-                        path: parent_path.join(file),
+                        path,
                         position: Some(EditorPosition::Position(Position::new(
                             line.saturating_sub(1),
                             col.saturating_sub(1),
@@ -823,4 +849,41 @@ enum MouseAction {
     RightOnce {
         pos: Point,
     },
+}
+#[cfg(test)]
+mod link_tests {
+    use super::{file_link_regex, parse_file_location};
+
+    #[test]
+    fn parses_relative_line_and_column() {
+        assert_eq!(
+            parse_file_location("src/main.rs:42:7"),
+            Some(("src/main.rs", 42, 7))
+        );
+    }
+
+    #[test]
+    fn keeps_a_windows_drive_letter_intact() {
+        assert_eq!(
+            parse_file_location(r"C:\Dev\app\src\main.rs:42"),
+            Some((r"C:\Dev\app\src\main.rs", 42, 0))
+        );
+    }
+
+    #[test]
+    fn parses_a_line_without_a_column() {
+        assert_eq!(
+            parse_file_location("notes.md:9"),
+            Some(("notes.md", 9, 0))
+        );
+    }
+
+    #[test]
+    fn link_regex_accepts_paths_and_rejects_hosts() {
+        let re = file_link_regex();
+        assert!(re.is_match(r"C:\Dev\app\src\main.rs:42"));
+        assert!(re.is_match("src/main.rs:42:7"));
+        assert!(re.is_match("notes.md:12"));
+        assert!(!re.is_match("example.com:8080"));
+    }
 }
