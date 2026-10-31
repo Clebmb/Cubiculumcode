@@ -122,6 +122,21 @@ impl ProjectManager {
         Some(removed)
     }
 
+    /// Rename a project. Empty names and unknown ids are rejected.
+    pub fn rename(&mut self, id: ProjectId, name: impl Into<String>) -> bool {
+        let name = name.into();
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
+        }
+        let Some(project) = self.projects.iter_mut().find(|project| project.id == id)
+        else {
+            return false;
+        };
+        project.name = name.to_string();
+        true
+    }
+
     /// Make a project active. Fails for unknown ids rather than silently clearing.
     pub fn set_active(&mut self, id: ProjectId) -> bool {
         if self.get(id).is_some() {
@@ -446,6 +461,18 @@ mod tests {
         assert_eq!(manager.active_id(), None);
         assert!(manager.get(second).is_some());
         assert!(!manager.set_active(first));
+    }
+
+    #[test]
+    fn renaming_a_project_keeps_its_id_and_rejects_empty_names() {
+        let mut manager = ProjectManager::new();
+        let id = manager.add("/work/app");
+
+        assert!(manager.rename(id, "Pentacode"));
+        assert_eq!(manager.get(id).unwrap().name(), "Pentacode");
+
+        assert!(!manager.rename(id, "   "));
+        assert_eq!(manager.get(id).unwrap().name(), "Pentacode");
     }
 
     use crate::surface::{Dock, Surface, SurfaceKind};

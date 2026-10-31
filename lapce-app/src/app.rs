@@ -2369,7 +2369,23 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                         }
                         None => {
                             let new_tab = menu_tab.clone();
+                            let rename_tab = menu_tab.clone();
+                            let project_name = menu_name.clone();
                             menu.entry(
+                                MenuItem::new("Rename Project").action(move || {
+                                    let projects = rename_tab.projects;
+                                    rename_tab.rename.start_project(
+                                        project,
+                                        project_name.clone(),
+                                        move |id, new_name| {
+                                            projects.update(|manager| {
+                                                manager.rename(id, new_name);
+                                            });
+                                        },
+                                    );
+                                }),
+                            )
+                            .entry(
                                 MenuItem::new("New Workspace").action(move || {
                                     new_tab.new_workspace_in_project(project);
                                 }),
