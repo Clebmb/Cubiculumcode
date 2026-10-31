@@ -45,6 +45,8 @@ pub struct TerminalData {
     pub scope: Scope,
     pub term_id: TermId,
     pub workspace: Arc<LapceWorkspace>,
+    /// The profile this shell was launched with; run/debug processes have none.
+    pub profile: Option<TerminalProfile>,
     pub title: RwSignal<String>,
     pub launch_error: RwSignal<Option<String>>,
     pub mode: RwSignal<Mode>,
@@ -402,6 +404,12 @@ impl TerminalData {
         let cx = cx.create_child();
         let term_id = TermId::next();
 
+        let restore_profile = if run_debug.is_none() {
+            profile.clone()
+        } else {
+            None
+        };
+
         let title = if let Some(profile) = &profile {
             cx.create_rw_signal(profile.name.to_owned())
         } else {
@@ -434,6 +442,7 @@ impl TerminalData {
             scope: cx,
             term_id,
             workspace,
+            profile: restore_profile,
             raw,
             title,
             status,

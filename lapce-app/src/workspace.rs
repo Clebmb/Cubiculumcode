@@ -1,5 +1,6 @@
 use std::{collections::HashMap, fmt::Display, path::PathBuf};
 
+use lapce_rpc::terminal::TerminalProfile;
 use serde::{Deserialize, Serialize};
 
 use crate::{debug::LapceBreakpoint, main_split::SplitInfo, panel::data::PanelInfo};
@@ -158,6 +159,20 @@ pub struct ProjectSnapshot {
     pub name: String,
 }
 
+/// One shell tab as it is written to disk. A workspace restores its tabs by starting a
+/// fresh shell in the saved directory; the process and scrollback are not preserved.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalTabSnapshot {
+    #[serde(default)]
+    pub profile: Option<TerminalProfile>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub cwd: Option<PathBuf>,
+    #[serde(default)]
+    pub title_from_shell: bool,
+}
+
 /// One workspace as it is written to disk. `project` indexes `WorkspaceInfo::projects`;
 /// `None` means the snapshot outlived its project and should be skipped on restore.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -172,6 +187,11 @@ pub struct WorkspaceSnapshot {
     /// records, which fall back to the window layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<PanelInfo>,
+    /// Shell tabs to recreate on launch. Absent in older records, which start one shell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terminals: Vec<TerminalTabSnapshot>,
+    #[serde(default)]
+    pub active_terminal: usize,
     /// This workspace is its project's remembered one. Absent in older records.
     #[serde(default)]
     pub last_active: bool,
@@ -192,4 +212,33 @@ pub struct WorkspaceInfo {
     pub active_project: Option<usize>,
     #[serde(default)]
     pub active_workspace: Option<usize>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_workspace_records_have_no_terminal_tabs() {
+        let snapshot: WorkspaceSnapshot =
+            serde_json::from_str(r#"{"project":null,"name":"workspace"}"#).unwrap();
+        assert!(snapshot.terminals.is_empty());
+        assert_eq!(snapshot.active_terminal, 0);
+    }
+
+    #[test]
+    fn terminal_tab_snapshot_round_trips() {
+        let tab = TerminalTabSnapshot {
+            profile: Some(TerminalProfile {
+                name: "pwsh".to_string(),
+                ..Default::default()
+            }),
+            title: "src".to_string(),
+            cwd: Some(PathBuf::from("C:/src")),
+            title_from_shell: true,
+        };
+        let json = serde_json::to_string(&tab).unwrap();
+        let parsed: TerminalTabSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, tab);
+    }
 }

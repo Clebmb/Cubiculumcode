@@ -33,7 +33,7 @@ use crate::{
     panel::kind::PanelKind,
     project::WorkspaceId,
     window_tab::{CommonData, Focus},
-    workspace::LapceWorkspace,
+    workspace::{LapceWorkspace, TerminalTabSnapshot},
 };
 
 use crate::surface::{Dock, Surface, SurfaceId, SurfaceKind, TabStrip};
@@ -317,11 +317,7 @@ impl TerminalPanelData {
             profile
         };
         // Start in the active project's directory, not the window's original one.
-        let workspace = self
-            .common
-            .active_workspace
-            .get_untracked()
-            .unwrap_or_else(|| self.workspace.clone());
+        let workspace = self.terminal_workspace();
         let terminal_tab = TerminalTabData::new_run_debug(
             workspace,
             run_debug,
@@ -329,6 +325,17 @@ impl TerminalPanelData {
             self.common.clone(),
         );
 
+        self.insert_terminal_tab(terminal_tab)
+    }
+
+    fn terminal_workspace(&self) -> Arc<LapceWorkspace> {
+        self.common
+            .active_workspace
+            .get_untracked()
+            .unwrap_or_else(|| self.workspace.clone())
+    }
+
+    fn insert_terminal_tab(&self, terminal_tab: TerminalTabData) -> TerminalTabData {
         self.tab_info.update(|info| {
             info.tabs.insert(
                 if info.tabs.is_empty() {
@@ -341,9 +348,86 @@ impl TerminalPanelData {
             let new_active = (info.active + 1).min(info.tabs.len() - 1);
             info.active = new_active;
         });
-
         terminal_tab
     }
+
+    /// Shell tabs that can be recreated on launch, with the active tab index.
+    ///
+    /// Run/debug tabs are skipped: their process is produced by a run configuration,
+    /// not a shell. A split tab contributes only its active pane.
+    pub fn snapshot_tabs(&self) -> (Vec<TerminalTabSnapshot>, usize) {
+        self.tab_info.with_untracked(|info| {
+            let terminals = info
+                .tabs
+                .iter()
+                .filter_map(|(_, tab)| {
+                    let terminal = tab.active_terminal(false)?;
+                    if terminal
+                        .run_debug
+                        .with_untracked(|run_debug| run_debug.is_some())
+                    {
+                        return None;
+                    }
+                    Some(TerminalTabSnapshot {
+                        // Keep the shell choice but never persist profile environment
+                        // values; they can contain secrets and already live in config.
+                        profile: terminal.profile.clone().map(|mut profile| {
+                            profile.environment = None;
+                            profile
+                        }),
+                        title: terminal.title.get_untracked(),
+                        cwd: terminal.current_dir.get_untracked(),
+                        title_from_shell: terminal.title_from_shell.get_untracked(),
+                    })
+                })
+                .collect::<Vec<_>>();
+            (
+                terminals,
+                info.active.min(info.tabs.len().saturating_sub(1)),
+            )
+        })
+    }
+
+    /// Recreate saved shell tabs. Each tab gets a fresh shell in its saved directory.
+    pub fn restore_tabs(
+        &self,
+        snapshots: &[TerminalTabSnapshot],
+        active: usize,
+        fallback: Option<TerminalProfile>,
+    ) {
+        if snapshots.is_empty() {
+            return;
+        }
+        let workspace = self.terminal_workspace();
+        for snapshot in snapshots {
+            let mut profile = snapshot.profile.clone().or_else(|| fallback.clone());
+            if let Some(cwd) = snapshot.cwd.as_ref() {
+                if let Some(profile) = profile.as_mut() {
+                    profile.workdir = Url::from_file_path(cwd).ok();
+                } else {
+                    let mut default = TerminalProfile::default();
+                    default.workdir = Url::from_file_path(cwd).ok();
+                    profile = Some(default);
+                }
+            }
+            let tab =
+                TerminalTabData::new(workspace.clone(), profile, self.common.clone());
+            if let Some(terminal) = tab.active_terminal(false) {
+                if let Some(cwd) = snapshot.cwd.clone() {
+                    terminal.set_cwd(cwd);
+                }
+                if !snapshot.title.is_empty() {
+                    terminal.title.set(snapshot.title.clone());
+                }
+                terminal.title_from_shell.set(snapshot.title_from_shell);
+            }
+            self.insert_terminal_tab(tab);
+        }
+        self.tab_info.update(|info| {
+            info.active = active.min(info.tabs.len().saturating_sub(1));
+        });
+    }
+
 
     pub fn next_tab(&self) {
         self.cycle_tab(true);

@@ -10,6 +10,7 @@
 //! "switching is cheap and non-destructive" testable without a UI or a PTY.
 
 use crate::surface::DockSet;
+use crate::workspace::TerminalTabSnapshot;
 
 use std::{
     collections::HashMap,
@@ -181,6 +182,8 @@ pub struct Workspace {
     project: ProjectId,
     name: String,
     docks: DockSet,
+    terminals: Vec<TerminalTabSnapshot>,
+    active_terminal: usize,
 }
 
 impl Workspace {
@@ -202,6 +205,24 @@ impl Workspace {
 
     pub fn docks_mut(&mut self) -> &mut DockSet {
         &mut self.docks
+    }
+
+    pub fn terminal_tabs(&self) -> &[TerminalTabSnapshot] {
+        &self.terminals
+    }
+
+    pub fn active_terminal_index(&self) -> usize {
+        self.active_terminal
+    }
+
+    /// Record the tabs to recreate on the next launch, clamping the active index.
+    pub fn set_terminal_tabs(
+        &mut self,
+        terminals: Vec<TerminalTabSnapshot>,
+        active: usize,
+    ) {
+        self.active_terminal = active.min(terminals.len().saturating_sub(1));
+        self.terminals = terminals;
     }
 }
 
@@ -264,6 +285,8 @@ impl WorkspaceSet {
             project,
             name: name.into(),
             docks: DockSet::new(),
+            terminals: Vec::new(),
+            active_terminal: 0,
         });
         if self.active.is_none() {
             self.active = Some(id);
@@ -632,5 +655,21 @@ mod tests {
 
         assert!(!workspaces.rename(id, "   "));
         assert_eq!(workspaces.get(id).unwrap().name(), "back end");
+    }
+}
+
+#[cfg(test)]
+mod terminal_persistence_tests {
+    use super::*;
+    use crate::workspace::TerminalTabSnapshot;
+
+    #[test]
+    fn set_terminal_tabs_clamps_the_active_index() {
+        let mut set = WorkspaceSet::new();
+        let project = ProjectId::next();
+        let workspace = set.open(project, "workspace");
+        let workspace = set.get_mut(workspace).unwrap();
+        workspace.set_terminal_tabs(vec![TerminalTabSnapshot::default()], 9);
+        assert_eq!(workspace.active_terminal_index(), 0);
     }
 }

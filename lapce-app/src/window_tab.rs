@@ -100,7 +100,9 @@ use crate::{
     },
     tracing::*,
     window::WindowCommonData,
-    workspace::{LapceWorkspace, LapceWorkspaceType, WorkspaceInfo},
+    workspace::{
+        LapceWorkspace, LapceWorkspaceType, TerminalTabSnapshot, WorkspaceInfo,
+    },
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -751,20 +753,46 @@ impl WindowTabData {
             path: root,
             last_open: 0,
         });
+        let saved_tabs = self.workspaces.with_untracked(|set| {
+            set.get(workspace)
+                .map(|workspace| {
+                    (
+                        workspace.terminal_tabs().to_vec(),
+                        workspace.active_terminal_index(),
+                    )
+                })
+        });
+        let fallback_profile = self
+            .common
+            .config
+            .get_untracked()
+            .terminal
+            .get_default_profile();
         let common = self.common.clone();
         let main_split = self.main_split.clone();
+        let mut created = false;
         self.terminals.update(|panels| {
-            panels.ensure(workspace, || {
-                TerminalPanelData::new(
-                    workspace_data.clone(),
-                    common.clone(),
-                    main_split.clone(),
-                )
-            });
+            if panels.get(workspace).is_none() {
+                created = true;
+                panels.ensure(workspace, || {
+                    TerminalPanelData::new(
+                        workspace_data.clone(),
+                        common.clone(),
+                        main_split.clone(),
+                    )
+                });
+            }
         });
-        self.terminals
+        let panel = self
+            .terminals
             .with_untracked(|panels| panels.get(workspace).cloned())
-            .expect("the panel was just inserted")
+            .expect("the panel was just inserted");
+        if created {
+            if let Some((tabs, active)) = saved_tabs {
+                panel.restore_tabs(&tabs, active, fallback_profile);
+            }
+        }
+        panel
     }
 
     /// Give `project` its own proxy rooted at `path`, unless it already has one.
@@ -1114,10 +1142,16 @@ impl WindowTabData {
                     .map(|project| {
                         workspaces.open(project, snapshot.name.clone())
                     });
-                if let (Some(workspace), Some(panel)) =
-                    (opened_workspace, snapshot.panel.clone())
-                {
-                    restored_layouts.insert(workspace, panel);
+                if let Some(workspace) = opened_workspace {
+                    if let Some(panel) = snapshot.panel.clone() {
+                        restored_layouts.insert(workspace, panel);
+                    }
+                    if let Some(workspace_data) = workspaces.get_mut(workspace) {
+                        workspace_data.set_terminal_tabs(
+                            snapshot.terminals.clone(),
+                            snapshot.active_terminal,
+                        );
+                    }
                 }
                 opened.push(opened_workspace);
             }
@@ -3444,6 +3478,8 @@ impl WindowTabData {
                         panel: self.layouts.with_untracked(|layouts| {
                             layouts.get(&workspace.id()).cloned()
                         }),
+                        terminals: self.terminal_tabs_for(workspace.id()).0,
+                        active_terminal: self.terminal_tabs_for(workspace.id()).1,
                         last_active: set
                             .last_for_project(workspace.project())
                             .map(|remembered| remembered.id())
@@ -3469,6 +3505,29 @@ impl WindowTabData {
                 })
             },
         }
+    }
+
+    /// The tabs to persist: live panel state when the panel exists, otherwise the
+    /// snapshots loaded from the last session.
+    fn terminal_tabs_for(
+        &self,
+        workspace: WorkspaceId,
+    ) -> (Vec<TerminalTabSnapshot>, usize) {
+        self.terminals
+            .with_untracked(|panels| {
+                panels.get(workspace).map(|panel| panel.snapshot_tabs())
+            })
+            .or_else(|| {
+                self.workspaces.with_untracked(|set| {
+                    set.get(workspace).map(|workspace| {
+                        (
+                            workspace.terminal_tabs().to_vec(),
+                            workspace.active_terminal_index(),
+                        )
+                    })
+                })
+            })
+            .unwrap_or_default()
     }
 
     pub fn hover_origin(&self) -> Option<Point> {
