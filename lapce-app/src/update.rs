@@ -61,22 +61,34 @@ pub fn get_latest_release() -> Result<ReleaseInfo> {
     Ok(release)
 }
 
+/// The release asset for this target. Keep these names in sync with
+/// `.github/workflows/release.yml`; the Linux archives use the Pentacode prefix.
+fn release_asset_name(
+    os: &str,
+    arch: &str,
+    portable: bool,
+) -> Result<&'static str> {
+    match os {
+        "macos" => Ok("Pentacode-macos.dmg"),
+        "linux" => match arch {
+            "aarch64" => Ok("pentacode-linux-arm64.tar.gz"),
+            "x86_64" => Ok("pentacode-linux-amd64.tar.gz"),
+            _ => Err(anyhow!("arch not supported")),
+        },
+        "windows" if portable => Ok("Pentacode-windows-portable.zip"),
+        "windows" => Ok("Pentacode-windows.msi"),
+        _ => Err(anyhow!("os not supported")),
+    }
+}
+
 pub fn download_release(release: &ReleaseInfo) -> Result<PathBuf> {
     let dir =
         Directory::updates_directory().ok_or_else(|| anyhow!("no directory"))?;
-    let name = match std::env::consts::OS {
-        "macos" => "Pentacode-macos.dmg",
-        "linux" => match std::env::consts::ARCH {
-            "aarch64" => "lapce-linux-arm64.tar.gz",
-            "x86_64" => "lapce-linux-amd64.tar.gz",
-            _ => return Err(anyhow!("arch not supported")),
-        },
-        #[cfg(feature = "portable")]
-        "windows" => "Pentacode-windows-portable.zip",
-        #[cfg(not(feature = "portable"))]
-        "windows" => "Pentacode-windows.msi",
-        _ => return Err(anyhow!("os not supported")),
-    };
+    let name = release_asset_name(
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        cfg!(feature = "portable"),
+    )?;
     let file_path = dir.join(name);
 
     for asset in &release.assets {
@@ -239,4 +251,34 @@ pub fn cleanup() {
 ))]
 pub fn cleanup() {
     // Nothing to do yet
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn updater_assets_match_release_workflow_names() {
+        assert_eq!(
+            release_asset_name("linux", "x86_64", false).unwrap(),
+            "pentacode-linux-amd64.tar.gz"
+        );
+        assert_eq!(
+            release_asset_name("linux", "aarch64", false).unwrap(),
+            "pentacode-linux-arm64.tar.gz"
+        );
+        assert_eq!(
+            release_asset_name("macos", "aarch64", false).unwrap(),
+            "Pentacode-macos.dmg"
+        );
+        assert_eq!(
+            release_asset_name("windows", "x86_64", false).unwrap(),
+            "Pentacode-windows.msi"
+        );
+        assert_eq!(
+            release_asset_name("windows", "x86_64", true).unwrap(),
+            "Pentacode-windows-portable.zip"
+        );
+        assert!(release_asset_name("linux", "sparc", false).is_err());
+    }
 }
