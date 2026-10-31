@@ -306,6 +306,16 @@ impl TerminalPanelData {
         run_debug: Option<RunDebugProcess>,
         profile: Option<TerminalProfile>,
     ) -> TerminalTabData {
+        let profile = if run_debug.is_none() {
+            profile_with_active_cwd(
+                profile,
+                self.active_tab(false)
+                    .and_then(|tab| tab.active_terminal(false))
+                    .and_then(|terminal| terminal.current_dir.get_untracked()),
+            )
+        } else {
+            profile
+        };
         // Start in the active project's directory, not the window's original one.
         let workspace = self
             .common
@@ -1092,5 +1102,38 @@ impl TerminalPanelData {
                     send(result);
                 });
         }
+    }
+}
+
+fn profile_with_active_cwd(
+    mut profile: Option<TerminalProfile>,
+    cwd: Option<PathBuf>,
+) -> Option<TerminalProfile> {
+    let profile = profile.as_mut()?;
+    if profile.workdir.is_none() {
+        if let Some(cwd) = cwd {
+            profile.workdir = Url::from_file_path(cwd).ok();
+        }
+    }
+    Some(profile.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_tab_cwd_does_not_override_profile_workdir() {
+        let cwd = std::env::temp_dir();
+        let inherited =
+            profile_with_active_cwd(Some(TerminalProfile::default()), Some(cwd.clone()))
+                .unwrap();
+        assert_eq!(inherited.workdir, Url::from_file_path(&cwd).ok());
+
+        let configured = std::env::temp_dir().join("configured");
+        let mut profile = TerminalProfile::default();
+        profile.workdir = Url::from_file_path(&configured).ok();
+        let kept = profile_with_active_cwd(Some(profile), Some(cwd)).unwrap();
+        assert_eq!(kept.workdir, Url::from_file_path(configured).ok());
     }
 }
