@@ -2241,8 +2241,8 @@ impl WindowTabData {
                 );
             }
             ToggleBottomScope => {
-                // State only for now: the bottom dock's width is not laid out from
-                // this value yet, so the choice is saved and restored per workspace.
+                // Style-only: the workbench reads this value to set the bottom inset
+                // and the right column's reserve, so terminal views are not rebuilt.
                 let mut set = self.workspaces.get_untracked();
                 if let Some(workspace) = set.active_id() {
                     if let Some(workspace) = set.get_mut(workspace) {
