@@ -5,6 +5,7 @@ pub mod cli;
 pub mod dispatch;
 pub mod plugin;
 pub mod ptyd;
+pub mod ptyd_client;
 pub mod ptyd_proto;
 pub mod ptyd_server;
 pub mod ring;
