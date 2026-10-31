@@ -594,6 +594,21 @@ impl WindowTabData {
         self.activate_project_workspace(project);
     }
 
+    /// Create and activate a new workspace inside `project`.
+    pub fn new_workspace_in_project(&self, project: ProjectId) {
+        if self
+            .projects
+            .with_untracked(|manager| manager.get(project).is_none())
+        {
+            return;
+        }
+        let mut set = self.workspaces.get_untracked();
+        let number = set.for_project(project).count() + 1;
+        let workspace = set.open(project, format!("workspace {number}"));
+        self.workspaces.set(set);
+        self.activate_workspace(workspace);
+    }
+
     /// Enter a project at its remembered workspace, or as an empty project.
     pub(crate) fn activate_project_workspace(&self, project: ProjectId) {
         let target = self.workspaces.with_untracked(|set| {

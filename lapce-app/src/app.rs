@@ -2339,11 +2339,17 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                                 menu_tab.close_workspace(workspace_id);
                             }),
                         ),
-                        None => menu.entry(
-                            MenuItem::new("Close Project").action(move || {
+                        None => {
+                            let new_tab = menu_tab.clone();
+                            menu.entry(
+                                MenuItem::new("New Workspace").action(move || {
+                                    new_tab.new_workspace_in_project(project);
+                                }),
+                            )
+                            .entry(MenuItem::new("Close Project").action(move || {
                                 menu_tab.close_project(project);
-                            }),
-                        ),
+                            }))
+                        }
                     };
                     show_context_menu(menu, None);
                 })
