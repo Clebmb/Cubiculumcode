@@ -7,13 +7,13 @@ use std::{
         Arc,
         mpsc::{Sender, channel},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use alacritty_terminal::vte::ansi::Handler;
 use floem::{
     ViewId,
-    action::{TimerToken, open_file, remove_overlay},
+    action::{TimerToken, exec_after, open_file, remove_overlay},
     ext_event::{create_ext_action, create_signal_from_channel},
     file::FileDialogOptions,
     keyboard::Modifiers,
@@ -1203,6 +1203,34 @@ impl WindowTabData {
 
         window_tab_data.ensure_active_terminal();
         window_tab_data.restore_active_layout();
+
+        // Persist durable state after a short quiet period so a crash does not lose the
+        // project/workspace layout. `layouts` is not tracked: `workspace_info()` captures
+        // it, and tracking that write would schedule another save forever.
+        {
+            let data = Rc::new(window_tab_data.clone());
+            let db: Arc<LapceDb> = use_context().unwrap();
+            let save_timer = cx.create_rw_signal(TimerToken::INVALID);
+            cx.create_effect(move |_| {
+                data.projects.track();
+                data.workspaces.track();
+                data.panel.panels.track();
+                data.panel.styles.track();
+                data.panel.size.track();
+                data.main_split.splits.track();
+
+                let data = data.clone();
+                let db = db.clone();
+                let token = exec_after(Duration::from_millis(750), move |token| {
+                    if save_timer.get_untracked() == token {
+                        if let Err(err) = db.save_window_tab(data) {
+                            tracing::error!("workspace autosave failed: {err:?}");
+                        }
+                    }
+                });
+                save_timer.set(token);
+            });
+        }
 
         {
             let window_tab_data = window_tab_data.clone();
