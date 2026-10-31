@@ -1497,6 +1497,22 @@ impl WindowTabData {
                 );
             }
 
+            AddWorkspace => {
+                let Some(project) = self.projects.get_untracked().active_id() else {
+                    return;
+                };
+                let mut set = self.workspaces.get_untracked();
+                let number = set
+                    .workspaces()
+                    .iter()
+                    .filter(|workspace| workspace.project() == project)
+                    .count()
+                    + 1;
+                let workspace = set.open(project, format!("workspace {number}"));
+                set.set_active(workspace);
+                self.workspaces.set(set);
+            }
+
             ToggleBottomScope => {
                 // State only for now: the bottom dock's width is not laid out from
                 // this value yet, so the choice is saved and restored per workspace.

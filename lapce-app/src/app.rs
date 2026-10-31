@@ -2333,14 +2333,23 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
             .font_size(config.ui.font_size() as f32)
     });
 
-    let add = label(|| "+ Project".to_string()).on_click_stop(move |_| {
+    let add = label(|| "+ Project".to_string()).on_click_stop({
+        let add_tab = add_tab.clone();
+        move |_| {
+            add_tab.common.lapce_command.send(LapceCommand {
+                kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
+                data: None,
+            });
+        }
+    });
+    let add_workspace = label(|| "+ Workspace".to_string()).on_click_stop(move |_| {
         add_tab.common.lapce_command.send(LapceCommand {
-            kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
+            kind: CommandKind::Workbench(LapceWorkbenchCommand::AddWorkspace),
             data: None,
         });
     });
 
-    container(stack((list, add)).style(|s| s.flex_col().size_full()))
+    container(stack((list, add, add_workspace)).style(|s| s.flex_col().size_full()))
         .style(|s| s.size_full())
         .debug_name("Projects Panel")
 }

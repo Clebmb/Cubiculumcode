@@ -431,6 +431,10 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "toggle_bottom_scope")]
     ToggleBottomScope,
 
+    #[strum(message = "Add Workspace to Active Project")]
+    #[strum(serialize = "add_workspace")]
+    AddWorkspace,
+
     #[strum(serialize = "hide_panel")]
     HidePanel,
 
