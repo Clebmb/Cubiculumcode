@@ -6,6 +6,7 @@ pub mod dispatch;
 pub mod plugin;
 pub mod ptyd;
 pub mod ptyd_proto;
+pub mod ptyd_server;
 pub mod ring;
 pub mod terminal;
 pub mod watcher;

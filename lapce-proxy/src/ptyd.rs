@@ -121,6 +121,7 @@ impl Registry {
                 }
                 Vec::new()
             }
+            Request::Hello { .. } => Vec::new(),
             Request::List => vec![Response::Terminals {
                 ids: self.live_ids(),
             }],

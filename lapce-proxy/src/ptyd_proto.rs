@@ -12,6 +12,8 @@ pub const MAX_FRAME: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Request {
+    /// Must be the first frame of a connection: the shared secret.
+    Hello { token: String },
     /// Start a new PTY running `program` in `cwd`.
     Spawn {
         term_id: u64,

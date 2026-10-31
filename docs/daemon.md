@@ -22,7 +22,7 @@ the true scrollback and alternate-screen state.
    attach it replays those bytes and the app's existing parser (`terminal/raw.rs`)
    rebuilds colours, prompt marks and alternate-screen state. This is far smaller than
    moving the grid into the daemon, and the app keeps owning rendering.
-2. **Transport.** Windows named pipe `\.\pipe\pentacode-ptyd-<user>`, Unix domain socket
+2. **Transport.** (Built) loopback TCP on an ephemeral port with a 128-bit token, written to an info file only the user can read; std has no named pipes. Same framed messages.
    under the data dir. Framed messages reuse the proxy's existing RPC serialisation.
    The pipe is ACL-restricted to the current user.
 3. **Lifetime.** The daemon starts on first terminal, keeps running with no clients, and
