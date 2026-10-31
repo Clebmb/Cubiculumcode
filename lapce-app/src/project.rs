@@ -280,6 +280,15 @@ impl WorkspaceSet {
         true
     }
 
+    /// Record a workspace as its project's remembered one without changing focus.
+    pub fn remember(&mut self, id: WorkspaceId) -> bool {
+        let Some(project) = self.get(id).map(|workspace| workspace.project) else {
+            return false;
+        };
+        self.last_active.insert(project, id);
+        true
+    }
+
     /// The workspace a project was last on, falling back to its first one.
     pub fn last_for_project(&self, project: ProjectId) -> Option<&Workspace> {
         if let Some(workspace) = self

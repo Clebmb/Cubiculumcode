@@ -172,6 +172,9 @@ pub struct WorkspaceSnapshot {
     /// records, which fall back to the window layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<PanelInfo>,
+    /// This workspace is its project's remembered one. Absent in older records.
+    #[serde(default)]
+    pub last_active: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

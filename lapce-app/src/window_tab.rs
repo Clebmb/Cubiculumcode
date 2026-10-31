@@ -1074,14 +1074,18 @@ impl WindowTabData {
                 let _ = workspaces.set_active(workspace);
             }
             for (snapshot, workspace) in info.workspaces.iter().zip(&opened) {
-                let (true, Some(workspace)) = (snapshot.bottom_stage_only, workspace)
-                else {
+                let Some(workspace) = workspace else {
                     continue;
                 };
-                if let Some(workspace) = workspaces.get_mut(*workspace) {
-                    workspace
-                        .docks_mut()
-                        .set_bottom_scope(BottomScope::StageOnly);
+                if snapshot.last_active {
+                    workspaces.remember(*workspace);
+                }
+                if snapshot.bottom_stage_only {
+                    if let Some(workspace) = workspaces.get_mut(*workspace) {
+                        workspace
+                            .docks_mut()
+                            .set_bottom_scope(BottomScope::StageOnly);
+                    }
                 }
             }
         } else if let Some(path) = workspace.path.as_ref() {
@@ -3237,6 +3241,10 @@ impl WindowTabData {
                         panel: self.layouts.with_untracked(|layouts| {
                             layouts.get(&workspace.id()).cloned()
                         }),
+                        last_active: set
+                            .last_for_project(workspace.project())
+                            .map(|remembered| remembered.id())
+                            == Some(workspace.id()),
                     })
                     .collect()
             },
