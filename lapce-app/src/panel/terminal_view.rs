@@ -401,6 +401,7 @@ fn terminal_tab_split(
                     terminal.run_debug.read_only(),
                     terminal_panel_data,
                     terminal.launch_error,
+                    terminal.search_anchor.read_only(),
                     internal_command,
                     workspace.clone(),
                 );

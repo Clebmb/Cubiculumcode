@@ -2,9 +2,9 @@ use std::{sync::Arc, time::SystemTime};
 
 use alacritty_terminal::{
     grid::Dimensions,
-    index::Side,
+    index::{Line, Point as TermPoint, Side},
     selection::{Selection, SelectionType},
-    term::{RenderableContent, cell::Flags, test::TermSize},
+    term::{RenderableContent, cell::Flags, search::RegexSearch, test::TermSize},
 };
 use floem::{
     Renderer, View, ViewId,
@@ -28,7 +28,10 @@ use parking_lot::RwLock;
 use regex::Regex;
 use unicode_width::UnicodeWidthChar;
 
-use super::{panel::TerminalPanelData, raw::RawTerminal};
+use super::{
+    panel::TerminalPanelData,
+    raw::{RawTerminal, visible_regex_match_iter},
+};
 use crate::{
     command::InternalCommand,
     config::{LapceConfig, color::LapceColor},
@@ -68,6 +71,7 @@ pub struct TerminalView {
     run_config: ReadSignal<Option<RunDebugProcess>>,
     proxy: ProxyRpcHandler,
     launch_error: RwSignal<Option<String>>,
+    search_anchor: ReadSignal<Option<(String, TermPoint, TermPoint)>>,
     internal_command: Listener<InternalCommand>,
     workspace: Arc<LapceWorkspace>,
     hyper_regs: Vec<Regex>,
@@ -83,6 +87,7 @@ pub fn terminal_view(
     run_config: ReadSignal<Option<RunDebugProcess>>,
     terminal_panel_data: TerminalPanelData,
     launch_error: RwSignal<Option<String>>,
+    search_anchor: ReadSignal<Option<(String, TermPoint, TermPoint)>>,
     internal_command: Listener<InternalCommand>,
     workspace: Arc<LapceWorkspace>,
 ) -> TerminalView {
@@ -95,6 +100,11 @@ pub fn terminal_view(
 
     create_effect(move |_| {
         launch_error.track();
+        id.request_paint();
+    });
+
+    create_effect(move |_| {
+        search_anchor.with(|_| {});
         id.request_paint();
     });
 
@@ -138,6 +148,7 @@ pub fn terminal_view(
         size: Size::ZERO,
         is_focused: false,
         launch_error,
+        search_anchor,
         internal_command,
         workspace,
         hyper_regs: vec![reg],
@@ -711,6 +722,7 @@ impl View for TerminalView {
         let raw = self.raw.read();
         let term = &raw.term;
         let content = term.renderable_content();
+        let display_offset = content.display_offset;
 
         // let mut search = RegexSearch::new("[\\w\\\\?]+\\.rs:\\d+:\\d+").unwrap();
         // self.hyper_matches = visible_regex_match_iter(term, &mut search).collect();
@@ -761,6 +773,28 @@ impl View for TerminalView {
         }
 
         self.paint_content(cx, content, line_height, char_size, &config);
+
+        if let Some((query, _, _)) = self.search_anchor.get_untracked() {
+            if let Ok(mut regex) = RegexSearch::new(&regex::escape(&query)) {
+                let top = Line(-(display_offset as i32));
+                let bottom = Line(top.0 + term.screen_lines() as i32);
+                let color = config.color(LapceColor::LAPCE_TAB_ACTIVE_UNDERLINE);
+                for matched in visible_regex_match_iter(term, &mut regex) {
+                    let start = matched.start();
+                    let end = matched.end();
+                    if start.line < top || start.line > bottom {
+                        continue;
+                    }
+                    let x = start.column.0 as f64 * char_width;
+                    let y = (start.line.0 as f64 + display_offset as f64)
+                        * line_height;
+                    let width = (end.column.0 - start.column.0 + 1) as f64
+                        * char_width;
+                    let rect = Rect::new(x, y, x + width, y + line_height);
+                    cx.stroke(&rect, color, &Stroke::new(1.0));
+                }
+            }
+        }
         // if data.find.visual {
         //     if let Some(search_string) = data.find.search_string.as_ref() {
         //         if let Ok(dfas) = RegexSearch::new(&regex::escape(search_string)) {
