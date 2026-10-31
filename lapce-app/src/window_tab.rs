@@ -560,7 +560,12 @@ impl WindowTabData {
         });
         match target {
             Some(workspace) => self.activate_workspace(workspace),
-            None => self.activate_project(project),
+            None => {
+                self.projects.update(|manager| {
+                    manager.set_active(project);
+                });
+                self.activate_project(project);
+            }
         }
     }
 
