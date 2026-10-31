@@ -58,6 +58,8 @@ pub struct TerminalData {
     pub search_anchor: RwSignal<Option<(String, Point, Point)>>,
     /// Working directory last reported by the shell via OSC 7.
     pub current_dir: RwSignal<Option<PathBuf>>,
+    /// A command reported by shell integration (OSC 133) is still running.
+    pub command_running: RwSignal<bool>,
     pub common: Rc<CommonData>,
 }
 
@@ -91,6 +93,11 @@ impl TerminalStatus {
             Some(0) => TerminalStatus::Done,
             _ => TerminalStatus::Exited,
         }
+    }
+
+    /// Whether a terminal in this state may be interrupting work.
+    pub fn needs_close_confirmation(self) -> bool {
+        matches!(self, TerminalStatus::Running | TerminalStatus::Waiting)
     }
 }
 
@@ -413,6 +420,7 @@ impl TerminalData {
         let status = cx.create_rw_signal(TerminalStatus::Idle);
         let search_anchor = cx.create_rw_signal(None);
         let current_dir = cx.create_rw_signal(None);
+        let command_running = cx.create_rw_signal(false);
 
         Self {
             scope: cx,
@@ -423,6 +431,7 @@ impl TerminalData {
             status,
             search_anchor,
             current_dir,
+            command_running,
             run_debug,
             mode,
             visual_mode,
@@ -839,6 +848,16 @@ impl TerminalData {
         self.common.proxy.terminal_close(self.term_id);
     }
 
+    /// Whether closing this terminal would interrupt something: a command reported by
+    /// shell integration (OSC 133) or a run/debug process this app launched.
+    pub fn needs_close_confirmation(&self) -> bool {
+        self.command_running.get_untracked()
+            || (self.status.get_untracked().needs_close_confirmation()
+                && self
+                    .run_debug
+                    .with_untracked(|run_debug| run_debug.is_some()))
+    }
+
     /// Find `query` from the last match in `direction` and scroll to it. A new query
     /// starts at the top going forward, or at the bottom going backward.
     pub fn search(&self, query: &str, direction: SearchDirection) -> bool {
@@ -1055,6 +1074,11 @@ mod tests {
         assert_eq!(TerminalStatus::from_exit_code(Some(0)), TerminalStatus::Done);
         assert_eq!(TerminalStatus::from_exit_code(Some(1)), TerminalStatus::Exited);
         assert_eq!(TerminalStatus::from_exit_code(None), TerminalStatus::Exited);
+        assert!(TerminalStatus::Running.needs_close_confirmation());
+        assert!(TerminalStatus::Waiting.needs_close_confirmation());
+        assert!(!TerminalStatus::Idle.needs_close_confirmation());
+        assert!(!TerminalStatus::Done.needs_close_confirmation());
+        assert!(!TerminalStatus::Exited.needs_close_confirmation());
     }
 
     #[test]

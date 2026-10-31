@@ -1064,6 +1064,16 @@ impl WindowTabData {
                                     panels.set_cwd(term_id, cwd.clone());
                                 });
                             }
+                            TermNotification::CommandStarted { term_id } => {
+                                terminals.with_untracked(|panels| {
+                                    panels.set_command_running(term_id, true);
+                                });
+                            }
+                            TermNotification::CommandFinished { term_id } => {
+                                terminals.with_untracked(|panels| {
+                                    panels.set_command_running(term_id, false);
+                                });
+                            }
                             TermNotification::Activity { .. }
                             | TermNotification::Bell { .. } => {}
                         }
@@ -2822,6 +2832,22 @@ impl WindowTabData {
             }
             InternalCommand::CloseTerminal { term_id } => {
                 self.active_terminal().close_terminal(&term_id);
+            }
+            InternalCommand::ForceCloseTerminal { term_id } => {
+                self.active_terminal().force_close_terminal(&term_id);
+            }
+            InternalCommand::ForceCloseTerminalTab { terminal_tab_id } => {
+                let terminal = self.active_terminal();
+                terminal.force_close_tab(terminal_tab_id);
+                if terminal.tab_info.with_untracked(|info| info.tabs.is_empty()) {
+                    if self.panel.is_panel_visible(&PanelKind::Terminal) {
+                        self.panel.hide_panel(&PanelKind::Terminal);
+                    }
+                    self.common.focus.set(Focus::Workbench);
+                } else if !self.panel.is_panel_visible(&PanelKind::Terminal) {
+                    self.panel.show_panel(&PanelKind::Terminal);
+                    self.common.focus.set(Focus::Panel(PanelKind::Terminal));
+                }
             }
             InternalCommand::RunAndDebug { mode, config } => {
                 self.run_and_debug(cx, &mode, &config);

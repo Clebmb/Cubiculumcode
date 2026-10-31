@@ -21,6 +21,8 @@ use super::{
     tab::{SplitAxis, TerminalTabData},
 };
 use crate::{
+    alert::AlertButton,
+    command::InternalCommand,
     debug::{
         DapData, DapVariable, RunDebugConfigs, RunDebugData, RunDebugMode,
         RunDebugProcess, ScopeOrVar,
@@ -114,6 +116,16 @@ impl TerminalPanels {
             }
         } else {
             self.window.set_cwd(term_id, cwd);
+        }
+    }
+
+    pub fn set_command_running(&self, term_id: &TermId, running: bool) {
+        if let Some(workspace) = self.workspace_for_term(term_id) {
+            if let Some(panel) = self.get(workspace) {
+                panel.set_command_running(term_id, running);
+            }
+        } else {
+            self.window.set_command_running(term_id, running);
         }
     }
 
@@ -340,6 +352,14 @@ impl TerminalPanelData {
     }
 
     pub fn close_tab(&self, terminal_tab_id: Option<TerminalTabId>) {
+        if self.tab_needs_close_confirmation(terminal_tab_id) {
+            self.confirm_close_tab(terminal_tab_id);
+            return;
+        }
+        self.force_close_tab(terminal_tab_id);
+    }
+
+    pub fn force_close_tab(&self, terminal_tab_id: Option<TerminalTabId>) {
         if let Some(close_tab) = self
             .tab_info
             .try_update(|info| {
@@ -377,6 +397,32 @@ impl TerminalPanelData {
         self.update_debug_active_term();
     }
 
+    fn confirm_close_tab(&self, terminal_tab_id: Option<TerminalTabId>) {
+        let internal_command = self.common.internal_command;
+        internal_command.send(InternalCommand::ShowAlert {
+            title: "Close Terminal Tab".to_string(),
+            msg: "A command is still running in this terminal tab. Closing it will end the command."
+                .to_string(),
+            buttons: vec![
+                AlertButton {
+                    text: "Close".to_string(),
+                    action: Rc::new(move || {
+                        internal_command.send(InternalCommand::HideAlert);
+                        internal_command.send(InternalCommand::ForceCloseTerminalTab {
+                            terminal_tab_id,
+                        });
+                    }),
+                },
+                AlertButton {
+                    text: "Cancel".to_string(),
+                    action: Rc::new(move || {
+                        internal_command.send(InternalCommand::HideAlert);
+                    }),
+                },
+            ],
+        });
+    }
+
     pub fn set_title(&self, term_id: &TermId, title: &str) {
         if let Some(t) = self.get_terminal(term_id) {
             t.title.set(title.to_string());
@@ -387,6 +433,43 @@ impl TerminalPanelData {
         if let Some(t) = self.get_terminal(term_id) {
             t.current_dir.set(Some(cwd));
         }
+    }
+
+    pub fn set_command_running(&self, term_id: &TermId, running: bool) {
+        if let Some(t) = self.get_terminal(term_id) {
+            t.command_running.set(running);
+        }
+    }
+
+    pub fn terminal_needs_close_confirmation(&self, term_id: &TermId) -> bool {
+        self.get_terminal(term_id)
+            .map(|terminal| terminal.needs_close_confirmation())
+            .unwrap_or(false)
+    }
+
+    pub fn tab_needs_close_confirmation(
+        &self,
+        terminal_tab_id: Option<TerminalTabId>,
+    ) -> bool {
+        self.tab_info.with_untracked(|info| {
+            let tab = match terminal_tab_id {
+                Some(terminal_tab_id) => info
+                    .tabs
+                    .iter()
+                    .find(|(_, tab)| tab.terminal_tab_id == terminal_tab_id),
+                None => info
+                    .tabs
+                    .get(info.active.min(info.tabs.len().saturating_sub(1))),
+            };
+            tab.map(|(_, tab)| {
+                tab.terminals.with_untracked(|terminals| {
+                    terminals
+                        .iter()
+                        .any(|(_, terminal)| terminal.needs_close_confirmation())
+                })
+            })
+            .unwrap_or(false)
+        })
     }
 
     pub fn get_terminal(&self, term_id: &TermId) -> Option<TerminalData> {
@@ -490,6 +573,14 @@ impl TerminalPanelData {
     }
 
     pub fn close_terminal(&self, term_id: &TermId) {
+        if self.terminal_needs_close_confirmation(term_id) {
+            self.confirm_close_terminal(term_id);
+            return;
+        }
+        self.force_close_terminal(term_id);
+    }
+
+    pub fn force_close_terminal(&self, term_id: &TermId) {
         if let Some((_, tab, index, _)) = self.get_terminal_in_tab(term_id) {
             let active = tab.active.get_untracked();
             let len = tab
@@ -509,6 +600,31 @@ impl TerminalPanelData {
                 }
             }
         }
+    }
+
+    fn confirm_close_terminal(&self, term_id: &TermId) {
+        let term_id = *term_id;
+        let internal_command = self.common.internal_command;
+        internal_command.send(InternalCommand::ShowAlert {
+            title: "Close Terminal".to_string(),
+            msg: "A command is still running in this terminal. Closing it will end the command."
+                .to_string(),
+            buttons: vec![
+                AlertButton {
+                    text: "Close".to_string(),
+                    action: Rc::new(move || {
+                        internal_command.send(InternalCommand::HideAlert);
+                        internal_command.send(InternalCommand::ForceCloseTerminal { term_id });
+                    }),
+                },
+                AlertButton {
+                    text: "Cancel".to_string(),
+                    action: Rc::new(move || {
+                        internal_command.send(InternalCommand::HideAlert);
+                    }),
+                },
+            ],
+        });
     }
 
     pub fn launch_failed(&self, term_id: &TermId, error: &str) {

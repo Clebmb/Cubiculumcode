@@ -27,7 +27,7 @@ use crate::{
     doc::Doc,
     editor::location::EditorLocation,
     editor_tab::EditorTabChild,
-    id::EditorTabId,
+    id::{EditorTabId, TerminalTabId},
     main_split::{SplitDirection, SplitMoveDirection, TabCloseKind},
     terminal::tab::SplitAxis,
     workspace::LapceWorkspace,
@@ -807,6 +807,12 @@ pub enum InternalCommand {
     },
     CloseTerminal {
         term_id: TermId,
+    },
+    ForceCloseTerminal {
+        term_id: TermId,
+    },
+    ForceCloseTerminalTab {
+        terminal_tab_id: Option<TerminalTabId>,
     },
     EditorTabClose {
         editor_tab_id: EditorTabId,

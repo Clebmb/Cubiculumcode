@@ -102,13 +102,20 @@ impl RawTerminal {
 
     pub fn update_content(&mut self, content: Vec<u8>) {
         for byte in content {
-            if let Some(cwd) = self.osc.feed(byte) {
-                if let Err(err) =
-                    self.term_notification_tx.send(TermNotification::SetCwd {
+            if let Some(event) = self.osc.feed(byte) {
+                let notification = match event {
+                    OscEvent::Cwd(cwd) => TermNotification::SetCwd {
                         term_id: self.term_id,
                         cwd,
-                    })
-                {
+                    },
+                    OscEvent::CommandStarted => TermNotification::CommandStarted {
+                        term_id: self.term_id,
+                    },
+                    OscEvent::CommandFinished => TermNotification::CommandFinished {
+                        term_id: self.term_id,
+                    },
+                };
+                if let Err(err) = self.term_notification_tx.send(notification) {
                     tracing::error!("{:?}", err);
                 }
             }
@@ -191,8 +198,15 @@ enum OscState {
     OscEsc,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum OscEvent {
+    Cwd(PathBuf),
+    CommandStarted,
+    CommandFinished,
+}
+
 impl OscScanner {
-    fn feed(&mut self, byte: u8) -> Option<PathBuf> {
+    fn feed(&mut self, byte: u8) -> Option<OscEvent> {
         match self.state {
             OscState::Normal => {
                 if byte == 0x1b {
@@ -237,13 +251,23 @@ impl OscScanner {
         }
     }
 
-    fn payload(&self) -> Option<PathBuf> {
+    fn payload(&self) -> Option<OscEvent> {
         let text = std::str::from_utf8(&self.buffer).ok()?;
-        let url = url::Url::parse(text.strip_prefix("7;")?).ok()?;
-        if url.scheme() != "file" {
-            return None;
+        if let Some(rest) = text.strip_prefix("7;") {
+            let url = url::Url::parse(rest).ok()?;
+            if url.scheme() != "file" {
+                return None;
+            }
+            return url.to_file_path().ok().map(OscEvent::Cwd);
         }
-        url.to_file_path().ok()
+        if let Some(rest) = text.strip_prefix("133;") {
+            return match rest.as_bytes().first().copied()? {
+                b'C' => Some(OscEvent::CommandStarted),
+                b'D' => Some(OscEvent::CommandFinished),
+                _ => None,
+            };
+        }
+        None
     }
 }
 
@@ -251,7 +275,7 @@ impl OscScanner {
 mod tests {
     use super::*;
 
-    fn scan_osc7(sequence: &[u8]) -> Option<PathBuf> {
+    fn scan_osc(sequence: &[u8]) -> Option<OscEvent> {
         let mut scanner = OscScanner::default();
         sequence.iter().filter_map(|byte| scanner.feed(*byte)).last()
     }
@@ -262,9 +286,22 @@ mod tests {
         let url = url::Url::from_file_path(&path).unwrap();
 
         let bel = format!("\x1b]7;{url}\x07");
-        assert_eq!(scan_osc7(bel.as_bytes()), Some(path.clone()));
+        assert_eq!(scan_osc(bel.as_bytes()), Some(OscEvent::Cwd(path.clone())));
 
         let st = format!("\x1b]7;{url}\x1b\\");
-        assert_eq!(scan_osc7(st.as_bytes()), Some(path));
+        assert_eq!(scan_osc(st.as_bytes()), Some(OscEvent::Cwd(path)));
+    }
+
+    #[test]
+    fn osc133_reports_command_lifecycle() {
+        assert_eq!(scan_osc(b"\x1b]133;A\x07"), None);
+        assert_eq!(
+            scan_osc(b"\x1b]133;C\x07"),
+            Some(OscEvent::CommandStarted)
+        );
+        assert_eq!(
+            scan_osc(b"\x1b]133;D;0\x07"),
+            Some(OscEvent::CommandFinished)
+        );
     }
 }
