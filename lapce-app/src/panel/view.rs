@@ -356,7 +356,9 @@ pub fn panel_container_view(
                 let config = config.get();
                 s.absolute()
                     .apply_if(position == PanelContainerPosition::Bottom, |s| {
-                        s.width_pct(100.0).height(4.0).margin_top(-2.0)
+                        // A 6 px band, half above the panel, so the top edge stays
+                        // grabbable; z-index keeps it above the header at the edge.
+                        s.width_pct(100.0).height(6.0).margin_top(-3.0).z_index(3)
                     })
                     .apply_if(position == PanelContainerPosition::Left, |s| {
                         s.width(4.0)
