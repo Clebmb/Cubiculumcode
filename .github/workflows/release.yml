@@ -70,7 +70,9 @@ jobs:
         run: cargo fetch --locked
 
       - name: Build
-        run: cargo build --frozen --profile release-lto
+        run: |
+          cargo build --frozen --profile release-lto
+          cargo build --frozen --profile release-lto -p lapce-proxy --bin pentacode-ptyd
 
       - name: Crate msi installer
         run: |

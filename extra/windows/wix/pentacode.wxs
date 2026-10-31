@@ -11,6 +11,7 @@
 
         <Feature Id="ProductFeature" Title="Pentacode" Level="1">
             <ComponentRef Id="PentacodeExe"/>
+            <ComponentRef Id="PentacodePtyd"/>
             <ComponentRef Id="PentacodeShortcut"/>
             <ComponentRef Id="ModifyPathEnv"/>
             <ComponentRef Id="ContextMenu"/>
@@ -30,6 +31,10 @@
         <DirectoryRef Id="PentacodeProgramFiles">
             <Component Id="PentacodeExe" Guid="*">
                 <File Id="PentacodeExeFile" Source=".\target\release-lto\pentacode.exe" Name="pentacode.exe" KeyPath="yes"/>
+            </Component>
+            <!-- Terminal daemon: keeps shells alive across app restarts (docs/daemon.md) -->
+            <Component Id="PentacodePtyd" Guid="*">
+                <File Id="PentacodePtydFile" Source=".\target\release-lto\pentacode-ptyd.exe" Name="pentacode-ptyd.exe" KeyPath="yes"/>
             </Component>
         </DirectoryRef>
 
