@@ -308,3 +308,15 @@ command = "palette.workspace_symbol"
 [[keymaps]]
 key = "ctrl+g"
 command = "palette.line"
+
+[[keymaps]]
+key = "ctrl+j"
+command = "toggle_panel_bottom_visual"
+
+[[keymaps]]
+key = "ctrl+alt+b"
+command = "toggle_panel_right_visual"
+
+[[keymaps]]
+key = "ctrl+shift+`"
+command = "new_workspace"
