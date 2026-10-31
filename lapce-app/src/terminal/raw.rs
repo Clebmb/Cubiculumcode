@@ -254,11 +254,7 @@ impl OscScanner {
     fn payload(&self) -> Option<OscEvent> {
         let text = std::str::from_utf8(&self.buffer).ok()?;
         if let Some(rest) = text.strip_prefix("7;") {
-            let url = url::Url::parse(rest).ok()?;
-            if url.scheme() != "file" {
-                return None;
-            }
-            return url.to_file_path().ok().map(OscEvent::Cwd);
+            return cwd_from_osc7(rest).map(OscEvent::Cwd);
         }
         if let Some(rest) = text.strip_prefix("133;") {
             return match rest.as_bytes().first().copied()? {
@@ -269,6 +265,33 @@ impl OscScanner {
         }
         None
     }
+}
+
+/// Turn an OSC 7 `file://` payload into a local path. Shells commonly report
+/// `file://<hostname>/...`, which `Url::to_file_path` rejects; accept the local
+/// hostname (and `localhost`) by dropping the host before conversion.
+fn cwd_from_osc7(payload: &str) -> Option<PathBuf> {
+    let mut url = url::Url::parse(payload).ok()?;
+    if url.scheme() != "file" {
+        return None;
+    }
+    if let Some(host) = url.host_str() {
+        if !is_local_host(host) {
+            return None;
+        }
+        url.set_host(None).ok()?;
+    }
+    url.to_file_path().ok()
+}
+
+fn is_local_host(host: &str) -> bool {
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    ["COMPUTERNAME", "HOSTNAME"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .any(|name| name.eq_ignore_ascii_case(host))
 }
 
 #[cfg(test)]
@@ -303,5 +326,57 @@ mod tests {
             scan_osc(b"\x1b]133;D;0\x07"),
             Some(OscEvent::CommandFinished)
         );
+    }
+
+    #[test]
+    fn osc7_accepts_a_local_hostname() {
+        let path = std::env::temp_dir().join("pentacode host");
+        let url = url::Url::from_file_path(&path).unwrap();
+        let local = url.as_str().replacen("file:///", "file://localhost/", 1);
+        let sequence = format!("\x1b]7;{local}\x07");
+        assert_eq!(scan_osc(sequence.as_bytes()), Some(OscEvent::Cwd(path)));
+
+        let remote = "file://remote.invalid/tmp/pentacode";
+        let sequence = format!("\x1b]7;{remote}\x07");
+        assert_eq!(scan_osc(sequence.as_bytes()), None);
+    }
+
+    #[test]
+    fn osc_sequences_can_split_across_chunks() {
+        let path = std::env::temp_dir().join("pentacode split");
+        let url = url::Url::from_file_path(&path).unwrap();
+        let sequence = format!("\x1b]7;{url}\x07");
+        let mut scanner = OscScanner::default();
+        let mut events = Vec::new();
+        for byte in sequence.bytes() {
+            if let Some(event) = scanner.feed(byte) {
+                events.push(event);
+            }
+        }
+        assert_eq!(events, vec![OscEvent::Cwd(path)]);
+    }
+
+    #[test]
+    fn osc_scanner_recovers_from_malformed_and_oversized_payloads() {
+        assert_eq!(scan_osc(b"\x1b]7;not a url\x07"), None);
+
+        let mut scanner = OscScanner::default();
+        let mut events = Vec::new();
+        for byte in b"\x1b]133;E" {
+            if let Some(event) = scanner.feed(*byte) {
+                events.push(event);
+            }
+        }
+        for byte in std::iter::repeat(b'x').take(5000) {
+            if let Some(event) = scanner.feed(byte) {
+                events.push(event);
+            }
+        }
+        for byte in b"\x07\x1b]133;D;0\x07" {
+            if let Some(event) = scanner.feed(*byte) {
+                events.push(event);
+            }
+        }
+        assert_eq!(events, vec![OscEvent::CommandFinished]);
     }
 }
