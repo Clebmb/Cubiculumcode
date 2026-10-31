@@ -550,7 +550,8 @@ fn panel_picker(
     let dragging = window_tab_data.common.dragging;
     let is_bottom = position.is_bottom();
     let is_first = position.is_first();
-    dyn_stack(
+    let add_panel = panel.clone();
+    let icons = dyn_stack(
         move || {
             panel
                 .panels
@@ -677,5 +678,42 @@ fn panel_picker(
             .apply_if(is_bottom && !is_first, |s| s.border_left(1.0))
             .apply_if(!is_bottom && is_first, |s| s.border_bottom(1.0))
             .apply_if(!is_bottom && !is_first, |s| s.border_top(1.0))
-    })
+    });
+
+    let add = label(|| "+".to_string())
+        .on_click_stop(move |_| {
+            let mut menu = Menu::new("");
+            for (label, kind) in [
+                ("File Explorer", PanelKind::FileExplorer),
+                ("Source Control", PanelKind::SourceControl),
+                ("Search", PanelKind::Search),
+                ("Problems", PanelKind::Problem),
+                ("Document Symbol", PanelKind::DocumentSymbol),
+            ] {
+                let panel = add_panel.clone();
+                let position = position;
+                menu = menu.entry(MenuItem::new(label).action(move || {
+                    panel.move_panel_to_position(kind, &position);
+                }));
+            }
+            show_context_menu(menu, None);
+        })
+        .style(move |s| {
+            let config = config.get();
+            s.padding_horiz(6.0)
+                .padding_vert(6.0)
+                .font_size(config.ui.font_size() as f32 + 2.0)
+                .color(config.color(LapceColor::LAPCE_ICON_ACTIVE))
+                .selectable(false)
+                .hover(|s| s.cursor(CursorStyle::Pointer))
+                .apply_if(
+                    !matches!(
+                        position,
+                        PanelPosition::RightTop | PanelPosition::RightBottom
+                    ),
+                    |s| s.hide(),
+                )
+        });
+
+    stack((icons, add))
 }
