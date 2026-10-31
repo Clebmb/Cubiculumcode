@@ -67,3 +67,34 @@ impl PanelKind {
         }
     }
 }
+
+impl PanelKind {
+    /// The surface this panel hosts, if it hosts one.
+    ///
+    /// Step 5 prep (`docs/surfaces.md`): the terminal panel is the one panel whose
+    /// content is a `Surface`, so it names that surface here. Retiring the panel
+    /// later means replacing this mapping with a dock placement, not rewriting the
+    /// focus and dispatch sites that still match on `PanelKind::Terminal`.
+    pub fn surface_kind(&self) -> Option<crate::surface::SurfaceKind> {
+        match self {
+            PanelKind::Terminal => Some(crate::surface::SurfaceKind::Terminal),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use strum::IntoEnumIterator;
+
+    use super::PanelKind;
+    use crate::surface::SurfaceKind;
+
+    #[test]
+    fn only_the_terminal_panel_hosts_a_surface() {
+        for kind in PanelKind::iter() {
+            let expected = (kind == PanelKind::Terminal).then_some(SurfaceKind::Terminal);
+            assert_eq!(kind.surface_kind(), expected, "{kind:?}");
+        }
+    }
+}
