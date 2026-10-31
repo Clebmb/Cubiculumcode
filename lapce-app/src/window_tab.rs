@@ -1120,6 +1120,7 @@ impl WindowTabData {
                     workbench_origin: cx
                         .create_rw_signal(floem::kurbo::Point::ZERO),
                     editor_in_right: cx.create_rw_signal(false),
+                    files_open_right: cx.create_rw_signal(false),
                     terminal_in_stage: cx.create_rw_signal(false),
                     terminal_stage_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
@@ -2329,6 +2330,9 @@ impl WindowTabData {
                 }
                 self.panel.editor_in_right.set(true);
             }
+            ToggleFilesOpenRight => {
+                self.panel.files_open_right.update(|on| *on = !*on);
+            }
             MoveEditorStage => {
                 self.panel.editor_in_right.set(false);
             }
@@ -2782,6 +2786,9 @@ impl WindowTabData {
                 }
             }
             InternalCommand::OpenFile { path } => {
+                if self.panel.files_open_right.get_untracked() {
+                    self.run_workbench_command(LapceWorkbenchCommand::MoveEditorRight, None);
+                }
                 self.main_split.jump_to_location(
                     EditorLocation {
                         path,

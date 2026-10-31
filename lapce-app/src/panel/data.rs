@@ -143,6 +143,8 @@ pub struct PanelData {
     pub workbench_origin: RwSignal<floem::kurbo::Point>,
     /// Whether the editor area sits in the right dock instead of the stage.
     pub editor_in_right: RwSignal<bool>,
+    /// Opening a file moves the editor area to the right dock first.
+    pub files_open_right: RwSignal<bool>,
     /// Whether the terminal sits in the stage (below the editor) instead of its dock.
     pub terminal_in_stage: RwSignal<bool>,
     pub terminal_stage_slot: RwSignal<floem::kurbo::Rect>,
@@ -179,6 +181,7 @@ impl PanelData {
             terminal_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             workbench_origin: cx.create_rw_signal(floem::kurbo::Point::ZERO),
             editor_in_right: cx.create_rw_signal(false),
+            files_open_right: cx.create_rw_signal(false),
             terminal_in_stage: cx.create_rw_signal(false),
             terminal_stage_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             editor_stage_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),

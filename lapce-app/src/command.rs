@@ -432,6 +432,10 @@ pub enum LapceWorkbenchCommand {
     #[strum(serialize = "toggle_bottom_scope")]
     ToggleBottomScope,
 
+    #[strum(message = "Toggle Open Files in Right Dock")]
+    #[strum(serialize = "toggle_files_open_right")]
+    ToggleFilesOpenRight,
+
     #[strum(message = "Move Editor to Right Dock")]
     #[strum(serialize = "move_editor_right")]
     MoveEditorRight,
