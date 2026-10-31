@@ -31,7 +31,7 @@ use crate::{
         tab::{SplitAxis, TerminalTabData},
         view::terminal_view,
     },
-    window_tab::{Focus, WindowTabData},
+    window_tab::{DragContent, Focus, WindowTabData},
 };
 
 use crate::surface::SurfaceId;
@@ -96,6 +96,7 @@ fn terminal_tab_header(
 ) -> impl View {
     let config = window_tab_data.common.config;
     let focus = window_tab_data.common.focus;
+    let dragging = window_tab_data.common.dragging;
     let active_index = move || terminal.tab_info.with(|info| info.active);
     let tab_info = terminal.tab_info;
     let header_width = create_rw_signal(0.0);
@@ -300,6 +301,13 @@ fn terminal_tab_header(
                     }),
                 ))
                 .style(|s| s.cursor(CursorStyle::Pointer))
+                .draggable()
+                .on_event_stop(EventListener::DragStart, move |_| {
+                    dragging.set(Some(DragContent::Panel(PanelKind::Terminal)));
+                })
+                .on_event_stop(EventListener::DragEnd, move |_| {
+                    dragging.set(None);
+                })
                 .on_event_cont(
                     EventListener::PointerDown,
                     move |_| {
