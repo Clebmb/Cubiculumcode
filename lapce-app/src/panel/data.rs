@@ -490,6 +490,15 @@ impl PanelData {
     }
 }
 
+/// Narrowest right dock that can host the editor (roadmap 4.3).
+pub const MIN_EDITOR_DOCK_WIDTH: f64 = 320.0;
+
+/// Width the right dock needs before an editor moves into it. A narrower dock is grown
+/// rather than refused, so "Move Editor to Right Dock" always does what it says.
+pub fn right_dock_width_for_editor(current: f64) -> f64 {
+    current.max(MIN_EDITOR_DOCK_WIDTH)
+}
+
 pub fn panel_position(
     order: &PanelOrder,
     kind: &PanelKind,
@@ -501,4 +510,16 @@ pub fn panel_position(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrow_right_dock_grows_to_fit_the_editor() {
+        assert_eq!(right_dock_width_for_editor(250.0), MIN_EDITOR_DOCK_WIDTH);
+        assert_eq!(right_dock_width_for_editor(320.0), 320.0);
+        assert_eq!(right_dock_width_for_editor(480.0), 480.0);
+    }
 }

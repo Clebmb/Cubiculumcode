@@ -2328,6 +2328,11 @@ impl WindowTabData {
                     self.panel
                         .toggle_container_visual(&PanelContainerPosition::Right);
                 }
+                self.panel.size.update(|size| {
+                    size.right = crate::panel::data::right_dock_width_for_editor(
+                        size.right,
+                    );
+                });
                 self.panel.editor_in_right.set(true);
             }
             ToggleFilesOpenRight => {
