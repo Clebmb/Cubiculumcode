@@ -302,8 +302,20 @@ fn terminal_tab_header(
                 ))
                 .style(|s| s.cursor(CursorStyle::Pointer))
                 .draggable()
-                .on_event_stop(EventListener::DragStart, move |_| {
-                    dragging.set(Some(DragContent::Panel(PanelKind::Terminal)));
+                .on_event_stop(EventListener::DragStart, {
+                    let terminal = terminal.clone();
+                    move |_| {
+                        // The drop moves the whole terminal panel, so a tab drag is only
+                        // honoured when the panel holds that one tab. With several tabs it
+                        // would carry all of them away; per-tab docking needs one terminal
+                        // group per dock.
+                        let single = terminal
+                            .tab_info
+                            .with_untracked(|info| info.tabs.len() <= 1);
+                        dragging.set(
+                            single.then_some(DragContent::Panel(PanelKind::Terminal)),
+                        );
+                    }
                 })
                 .on_event_stop(EventListener::DragEnd, move |_| {
                     dragging.set(None);
