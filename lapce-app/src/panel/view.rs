@@ -596,6 +596,7 @@ fn panel_picker(
             };
             let icon = p.svg_name();
             let started_drag = floem::reactive::create_rw_signal(false);
+            let pressed = floem::reactive::create_rw_signal(false);
             let is_active = {
                 let window_tab_data = window_tab_data.clone();
                 move || {
@@ -642,13 +643,20 @@ fn panel_picker(
                 .draggable()
                 .on_event_cont(EventListener::PointerDown, {
                     let started_drag = started_drag;
-                    move |_| started_drag.set(false)
+                    move |_| {
+                        started_drag.set(false);
+                        pressed.set(true);
+                    }
                 })
                 .on_event_cont(EventListener::PointerUp, {
                     let window_tab_data = window_tab_data.clone();
                     let started_drag = started_drag;
                     move |_| {
-                        if !started_drag.get_untracked() {
+                        // A drag released over another icon delivers PointerUp there too;
+                        // only the icon that took the press may toggle its panel.
+                        let was_pressed = pressed.get_untracked();
+                        pressed.set(false);
+                        if was_pressed && !started_drag.get_untracked() {
                             window_tab_data.toggle_panel_visual(p);
                         }
                     }
