@@ -14,7 +14,7 @@ use floem::{
     unit::PxPctAuto,
     views::{
         Decorators, container, dyn_stack, empty, h_stack, label, stack,
-        stack_from_iter, tab, text,
+        stack_from_iter, svg, tab, text,
     },
 };
 
@@ -29,7 +29,7 @@ use super::{
     terminal_view::terminal_panel,
 };
 use crate::{
-    app::{clickable_icon, clickable_icon_base},
+    app::{clickable_icon_base, tooltip_label},
     config::{LapceConfig, color::LapceColor, icon::LapceIcons},
     file_explorer::view::file_explorer_panel,
     panel::{
@@ -595,6 +595,7 @@ fn panel_picker(
                 PanelKind::Implementation => "Implementation",
             };
             let icon = p.svg_name();
+            let started_drag = floem::reactive::create_rw_signal(false);
             let is_active = {
                 let window_tab_data = window_tab_data.clone();
                 move || {
@@ -609,18 +610,51 @@ fn panel_picker(
                 }
             };
             container(stack((
-                clickable_icon(
-                    || icon,
-                    move || {
-                        window_tab_data.toggle_panel_visual(p);
-                    },
-                    || false,
-                    || false,
-                    move || tooltip,
+                // The drag source must not sit under a click handler: an inner
+                // `on_click_stop` claims the press and the drag never starts (logged:
+                // PointerDown arrived, DragStart never did). So the icon has no click
+                // handler of its own; a release that was not a drag toggles the panel.
+                tooltip_label(
                     config,
+                    // Built by hand instead of with `clickable_icon_base`: that helper has
+                    // an `:active` style, and a view with one captures the pointer on press,
+                    // which keeps the drag from starting.
+                    container(svg(move || config.get().ui_svg(icon)).style(move |s| {
+                        let config = config.get();
+                        let size = config.ui.icon_size() as f32;
+                        s.size(size, size)
+                            .color(config.color(LapceColor::LAPCE_ICON_ACTIVE))
+                    }))
+                    .style(move |s| {
+                        let config = config.get();
+                        s.padding(4.0)
+                            .border_radius(6.0)
+                            .border(1.0)
+                            .border_color(floem::peniko::Color::TRANSPARENT)
+                            .hover(|s| {
+                                s.cursor(CursorStyle::Pointer).background(
+                                    config.color(LapceColor::PANEL_HOVERED_BACKGROUND),
+                                )
+                            })
+                    }),
+                    move || tooltip,
                 )
                 .draggable()
+                .on_event_cont(EventListener::PointerDown, {
+                    let started_drag = started_drag;
+                    move |_| started_drag.set(false)
+                })
+                .on_event_cont(EventListener::PointerUp, {
+                    let window_tab_data = window_tab_data.clone();
+                    let started_drag = started_drag;
+                    move |_| {
+                        if !started_drag.get_untracked() {
+                            window_tab_data.toggle_panel_visual(p);
+                        }
+                    }
+                })
                 .on_event_stop(EventListener::DragStart, move |_| {
+                    started_drag.set(true);
                     dragging.set(Some(DragContent::Panel(p)));
                 })
                 .on_event_stop(EventListener::DragEnd, move |_| {
