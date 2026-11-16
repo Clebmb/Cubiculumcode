@@ -312,17 +312,35 @@ fn terminal_tab_header(
                         let single = terminal
                             .tab_info
                             .with_untracked(|info| info.tabs.len() <= 1);
+                        // Diagnosis for the right-dock drag that never starts (see
+                        // STATUS "right-dock drags"): a start here with
+                        // `already_dragging` set means an earlier drag never ended.
+                        tracing::debug!(
+                            "terminal-drag: DragStart tab={:?} tabs={} single={} allowed={} already_dragging={}",
+                            terminal_tab_id,
+                            terminal.tab_info.with_untracked(|info| info.tabs.len()),
+                            single,
+                            single,
+                            dragging.get_untracked().is_some(),
+                        );
                         dragging.set(
                             single.then_some(DragContent::Panel(PanelKind::Terminal)),
                         );
                     }
                 })
                 .on_event_stop(EventListener::DragEnd, move |_| {
+                    tracing::debug!("terminal-drag: DragEnd tab={:?}", terminal_tab_id);
                     dragging.set(None);
                 })
                 .on_event_cont(
                     EventListener::PointerDown,
                     move |_| {
+                        tracing::debug!(
+                            "terminal-drag: PointerDown tab={:?} index={} tabs={}",
+                            terminal_tab_id,
+                            index.get_untracked(),
+                            tab_info.with_untracked(|info| info.tabs.len()),
+                        );
                         if tab_info.with_untracked(|tab| tab.active)
                             != index.get_untracked()
                         {

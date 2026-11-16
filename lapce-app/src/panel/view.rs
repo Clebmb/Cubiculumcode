@@ -230,6 +230,11 @@ pub fn panel_container_view(
             let dragging_over = create_rw_signal(false);
             empty()
                 .on_event(EventListener::DragEnter, move |_| {
+                    tracing::debug!(
+                        "panel-drag: DragEnter {:?} panel_drag={}",
+                        position,
+                        is_dragging_panel(),
+                    );
                     if is_dragging_panel() {
                         dragging_over.set(true);
                         EventPropagation::Stop
@@ -246,6 +251,15 @@ pub fn panel_container_view(
                     }
                 })
                 .on_event(EventListener::Drop, move |_| {
+                    tracing::debug!(
+                        "panel-drag: Drop {:?} content={}",
+                        position,
+                        match dragging.get_untracked() {
+                            Some(DragContent::Panel(kind)) => format!("{kind:?}"),
+                            Some(DragContent::EditorTab(_)) => "editor-tab".to_string(),
+                            None => "none".to_string(),
+                        },
+                    );
                     if let Some(DragContent::Panel(kind)) = dragging.get_untracked()
                     {
                         dragging_over.set(false);
