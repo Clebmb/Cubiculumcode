@@ -47,7 +47,12 @@ the true scrollback and alternate-screen state.
 
 ## Open risks
 
-- A ring buffer can cut an escape sequence in half: start replay at the last full-screen
-  clear or accept a one-frame glitch. ConPTY resize across reattach.
+- A ring buffer can cut an escape sequence in half. `ring.rs` now tracks the escape
+  state at the replay boundary and drops the rest of a cut `CSI`, `OSC` or string
+  sequence, so a title or colour code is never replayed as text; a sequence that has not
+  terminated by the newest byte replays nothing. Remaining: the replay can still start
+  mid-frame (alternate screen, partial redraw), which is one visible glitch, and a
+  program that is inside an `OSC` when the client attaches streams the rest of it live.
+  ConPTY resize across reattach.
 - Multi-window: one daemon, several apps; define who owns resize.
 - Packaging: the daemon must ship in the MSI and be killed by uninstall.
