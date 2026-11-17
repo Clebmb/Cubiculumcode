@@ -69,6 +69,33 @@ impl GroupTabs {
     }
 }
 
+/// Indices of `tabs` a group keeps, plus the focused index within that result.
+///
+/// Pure so the partition is testable without a window: `tabs` is the panel's tab list in
+/// order, `stage` the workspace's stage strip in order, `active` the panel's focused tab.
+/// `Primary` is the complement of the stage tabs; whenever the panel itself sits in the
+/// stage the caller renders the whole list as `Primary` instead, so the primary layer can
+/// never be left empty.
+fn group_indices(
+    tabs: &[SurfaceId],
+    stage: &[SurfaceId],
+    group: TerminalGroup,
+    active: usize,
+) -> (Vec<usize>, usize) {
+    let kept: Vec<usize> = tabs
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| match group {
+            TerminalGroup::Stage => stage.contains(id),
+            TerminalGroup::Primary => !stage.contains(id),
+            TerminalGroup::All => true,
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let focused = kept.iter().position(|i| *i == active).unwrap_or(0);
+    (kept, focused)
+}
+
 /// Project one layer's tabs out of the panel's tab list.
 ///
 /// `tab_info` stays authoritative for content and focus; the workspace's stage strip
@@ -91,6 +118,19 @@ fn group_tabs(
         return terminal.tab_info.with(|info| (info.tabs.clone(), info.active));
     }
 
+    // While the terminal panel sits in the stage, `sync_terminal_dock` puts every tab in
+    // the stage strip. The stage layer is hidden in that case, so it must stay empty —
+    // two layers listing the same tab would mount its terminal view twice — and the
+    // primary layer takes the whole list.
+    if window_tab_data.panel.terminal_in_stage.get_untracked() {
+        return match group {
+            TerminalGroup::Primary => {
+                terminal.tab_info.with(|info| (info.tabs.clone(), info.active))
+            }
+            _ => (im::Vector::new(), 0),
+        };
+    }
+
     let stage: Vec<SurfaceId> = match workspace {
         Some(workspace) => window_tab_data.workspaces.with(|set| {
             set.get(workspace)
@@ -109,29 +149,16 @@ fn group_tabs(
     };
 
     terminal.tab_info.with(|info| {
-        let tabs: im::Vector<(RwSignal<usize>, TerminalTabData)> = info
+        let ids: Vec<SurfaceId> = info
             .tabs
             .iter()
-            .filter(|(_, tab)| {
-                let in_stage = stage.contains(&TerminalTabInfo::surface_id(tab));
-                match group {
-                    TerminalGroup::Stage => in_stage,
-                    _ => !in_stage,
-                }
-            })
-            .cloned()
+            .map(|(_, tab)| TerminalTabInfo::surface_id(tab))
             .collect();
-        let focused = info
-            .tabs
-            .get(info.active)
-            .map(|(_, tab)| tab.terminal_tab_id);
-        let active = focused
-            .and_then(|id| {
-                tabs.iter()
-                    .position(|(_, tab)| tab.terminal_tab_id == id)
-            })
-            .unwrap_or(0)
-            .min(tabs.len().saturating_sub(1));
+        let (kept, active) = group_indices(&ids, &stage, group, info.active);
+        let tabs: im::Vector<(RwSignal<usize>, TerminalTabData)> = kept
+            .iter()
+            .filter_map(|index| info.tabs.get(*index).cloned())
+            .collect();
         (tabs, active)
     })
 }
@@ -676,4 +703,58 @@ fn tab_secondary_click(
             });
         }));
     show_context_menu(menu, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{group_indices, TerminalGroup};
+    use crate::surface::SurfaceId;
+
+    fn ids(raw: &[u64]) -> Vec<SurfaceId> {
+        raw.iter().map(|raw| SurfaceId::from_raw(*raw)).collect()
+    }
+
+    #[test]
+    fn all_keeps_every_tab_in_order() {
+        let tabs = ids(&[1, 2, 3]);
+        let stage = ids(&[2, 3]);
+        assert_eq!(group_indices(&tabs, &stage, TerminalGroup::All, 0), (vec![0, 1, 2], 0));
+    }
+
+    #[test]
+    fn primary_keeps_the_tabs_the_stage_does_not_hold() {
+        let tabs = ids(&[1, 2, 3]);
+        let stage = ids(&[2, 3]);
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::Primary, 0),
+            (vec![0], 0)
+        );
+    }
+
+    #[test]
+    fn stage_keeps_only_its_own_tabs() {
+        let tabs = ids(&[1, 2, 3]);
+        let stage = ids(&[3, 1]);
+        // Order follows the panel's tab list, not the strip: a group is a projection.
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::Stage, 0),
+            (vec![0, 2], 0)
+        );
+    }
+
+    #[test]
+    fn focus_maps_into_the_group_and_falls_back_to_its_first_tab() {
+        let tabs = ids(&[1, 2, 3]);
+        let stage = ids(&[2, 3]);
+        // Focus on tab 3 is the stage group's second tab...
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::Stage, 2),
+            (vec![1, 2], 1)
+        );
+        // ...and the primary group, which does not hold it, focuses its own first tab.
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::Primary, 2),
+            (vec![0], 0)
+        );
+    }
 }

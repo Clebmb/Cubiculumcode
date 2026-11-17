@@ -55,6 +55,12 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    layer shows a subset, so it now resolves the tab's identity in `tab_info.tabs`. A
    layer's focused tab is the projection's own active index, so each tab bar underlines
    its own tab.
+   The partition itself is `group_indices`, a pure function over surface ids and the
+   panel's tab list (four tests). It carries one rule worth keeping: while the terminal
+   panel sits in the stage, `sync_terminal_dock` puts every tab in the stage strip, so the
+   primary layer is the *whole* list there and the (hidden) stage layer renders nothing.
+   The naive split left both layers empty except the stage one, and the hidden layer must
+   stay empty or a tab's terminal view would be mounted twice.
    Known limitation of this pass: the two layers are mounted as separate `tab` widgets,
    so a tab that *moves between groups* is remounted and its PTY recreated. No user path
    does that yet (`sync_terminal_dock` moves a whole group, and the sole-tab guard still
