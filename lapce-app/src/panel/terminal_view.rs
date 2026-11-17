@@ -76,19 +76,27 @@ impl GroupTabs {
 /// `Primary` is the complement of the stage tabs; whenever the panel itself sits in the
 /// stage the caller renders the whole list as `Primary` instead, so the primary layer can
 /// never be left empty.
+///
+/// `grouped` is `[terminal] docked-groups`. With it off only the primary layer renders;
+/// the stage layer renders nothing even though it stays mounted. That part is not
+/// cosmetic: both layers are always in the view tree, so a stage layer that projected the
+/// whole list would mount a second `TerminalView` for every tab — two views on one
+/// `TermId`, each of them closing the shell on drop.
 fn group_indices(
     tabs: &[SurfaceId],
     stage: &[SurfaceId],
     group: TerminalGroup,
     active: usize,
+    grouped: bool,
 ) -> (Vec<usize>, usize) {
     let kept: Vec<usize> = tabs
         .iter()
         .enumerate()
         .filter(|(_, id)| match group {
+            TerminalGroup::All => true,
+            _ if !grouped => group == TerminalGroup::Primary,
             TerminalGroup::Stage => stage.contains(id),
             TerminalGroup::Primary => !stage.contains(id),
-            TerminalGroup::All => true,
         })
         .map(|(i, _)| i)
         .collect();
@@ -118,7 +126,7 @@ fn group_tabs(
         .get()
         .terminal
         .docked_groups;
-    if !docked || group == TerminalGroup::All {
+    if group == TerminalGroup::All {
         return terminal.tab_info.with(|info| (info.tabs.clone(), info.active));
     }
 
@@ -158,7 +166,7 @@ fn group_tabs(
             .iter()
             .map(|(_, tab)| TerminalTabInfo::surface_id(tab))
             .collect();
-        let (kept, active) = group_indices(&ids, &stage, group, info.active);
+        let (kept, active) = group_indices(&ids, &stage, group, info.active, docked);
         let tabs: im::Vector<(RwSignal<usize>, TerminalTabData)> = kept
             .iter()
             .filter_map(|index| info.tabs.get(*index).cloned())
@@ -722,7 +730,10 @@ mod tests {
     fn all_keeps_every_tab_in_order() {
         let tabs = ids(&[1, 2, 3]);
         let stage = ids(&[2, 3]);
-        assert_eq!(group_indices(&tabs, &stage, TerminalGroup::All, 0), (vec![0, 1, 2], 0));
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::All, 0, true),
+            (vec![0, 1, 2], 0)
+        );
     }
 
     #[test]
@@ -730,7 +741,7 @@ mod tests {
         let tabs = ids(&[1, 2, 3]);
         let stage = ids(&[2, 3]);
         assert_eq!(
-            group_indices(&tabs, &stage, TerminalGroup::Primary, 0),
+            group_indices(&tabs, &stage, TerminalGroup::Primary, 0, true),
             (vec![0], 0)
         );
     }
@@ -741,7 +752,7 @@ mod tests {
         let stage = ids(&[3, 1]);
         // Order follows the panel's tab list, not the strip: a group is a projection.
         assert_eq!(
-            group_indices(&tabs, &stage, TerminalGroup::Stage, 0),
+            group_indices(&tabs, &stage, TerminalGroup::Stage, 0, true),
             (vec![0, 2], 0)
         );
     }
@@ -752,13 +763,36 @@ mod tests {
         let stage = ids(&[2, 3]);
         // Focus on tab 3 is the stage group's second tab...
         assert_eq!(
-            group_indices(&tabs, &stage, TerminalGroup::Stage, 2),
+            group_indices(&tabs, &stage, TerminalGroup::Stage, 2, true),
             (vec![1, 2], 1)
         );
         // ...and the primary group, which does not hold it, focuses its own first tab.
         assert_eq!(
-            group_indices(&tabs, &stage, TerminalGroup::Primary, 2),
+            group_indices(&tabs, &stage, TerminalGroup::Primary, 2, true),
             (vec![0], 0)
+        );
+    }
+
+    #[test]
+    fn groups_off_leaves_the_stage_layer_empty() {
+        let tabs = ids(&[1, 2, 3]);
+        let stage = ids(&[2, 3]);
+        // The stage layer stays mounted with the setting off; it must not list the tabs
+        // the primary layer already renders, or every terminal view is mounted twice.
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::Stage, 0, false),
+            (Vec::new(), 0)
+        );
+    }
+
+    #[test]
+    fn groups_off_keeps_the_whole_list_in_the_primary_layer() {
+        let tabs = ids(&[1, 2, 3]);
+        let stage = ids(&[2, 3]);
+        // A stale stage strip must not hide tabs while grouping is off.
+        assert_eq!(
+            group_indices(&tabs, &stage, TerminalGroup::Primary, 2, false),
+            (vec![0, 1, 2], 2)
         );
     }
 }

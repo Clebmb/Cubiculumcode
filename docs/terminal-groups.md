@@ -69,6 +69,14 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    The projection reads `docked-groups` and `terminal_in_stage` *tracked* (2026-11-17), so
    flipping the setting at runtime or moving the panel into the stage re-partitions the
    layers by itself instead of waiting for an unrelated change.
+   Double mount fixed (2026-11-17): with the setting **off**, `group_tabs` returned the
+   whole tab list for every group, and the stage layer is mounted in the workbench whether
+   or not it is shown. So the default layout mounted a second `TerminalView` for every
+   tab — two views on one `TermId`, each closing the shell on drop, and the hidden one
+   still consuming terminal events. `group_indices` now takes `grouped` and keeps nothing
+   for `Stage` while the setting is off (two tests: the stage layer is empty, the primary
+   layer still holds the whole list even with a stale stage strip). Only the primary layer
+   ever renders tabs until grouping is enabled.
    Still open: docks other than the stage (right and rail have no placeholder of their
    own), and the panel-order special case that keeps a second group out of another
    container.
