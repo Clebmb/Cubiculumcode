@@ -500,6 +500,18 @@ impl DockSet {
         true
     }
 
+    /// Move every listed surface that exists into `dock`, leaving the rest alone.
+    ///
+    /// A whole terminal group changing docks (the panel move commands) is the same
+    /// `take` + `push` as `move_surface`, applied to a set. Surfaces are moved in the order
+    /// given, so the target strip keeps the tabs' own order; unknown ids and surfaces
+    /// already in `dock` are skipped. Returns how many actually moved.
+    pub fn move_all(&mut self, ids: &[SurfaceId], to: Dock) -> usize {
+        ids.iter()
+            .filter(|id| self.move_surface(**id, to))
+            .count()
+    }
+
     pub fn bottom_scope(&self) -> BottomScope {
         self.bottom_scope
     }
@@ -553,6 +565,50 @@ mod tests {
 
         assert!(!docks.move_surface(SurfaceId::from_raw(u64::MAX), Dock::Stage));
         assert!(docks.strip(Dock::Stage).is_empty());
+    }
+
+    #[test]
+    fn moving_a_whole_group_keeps_the_tab_order_and_leaves_other_surfaces() {
+        let mut docks = DockSet::new();
+        let (a, b, c) = (terminal("a"), terminal("b"), terminal("c"));
+        let ids = [a.id(), b.id(), c.id()];
+        docks.strip_mut(Dock::Bottom).push(a);
+        docks.strip_mut(Dock::Bottom).push(b);
+        docks.strip_mut(Dock::Bottom).push(c);
+        let editor = Surface::open(SurfaceKind::Editor, "main.rs");
+        let editor_id = editor.id();
+        docks.strip_mut(Dock::Stage).push(editor);
+
+        assert_eq!(docks.move_all(&ids, Dock::Right), 3);
+
+        let moved: Vec<_> = docks
+            .strip(Dock::Right)
+            .tabs()
+            .iter()
+            .map(|s| s.id())
+            .collect();
+        assert_eq!(moved, ids);
+        assert!(docks.strip(Dock::Bottom).is_empty());
+        assert_eq!(docks.dock_of(editor_id), Some(Dock::Stage));
+    }
+
+    #[test]
+    fn moving_a_group_skips_unknown_ids_and_surfaces_already_in_place() {
+        let mut docks = DockSet::new();
+        let home = terminal("home");
+        let home_id = home.id();
+        docks.strip_mut(Dock::Right).push(home);
+        let away = terminal("away");
+        let away_id = away.id();
+        docks.strip_mut(Dock::Bottom).push(away);
+
+        assert_eq!(
+            docks.move_all(&[home_id, away_id, SurfaceId::from_raw(u64::MAX)], Dock::Right),
+            1
+        );
+        assert_eq!(docks.strip(Dock::Right).len(), 2);
+        assert_eq!(docks.dock_of(away_id), Some(Dock::Right));
+        assert_eq!(docks.move_all(&[home_id, away_id], Dock::Right), 0);
     }
 
     #[test]

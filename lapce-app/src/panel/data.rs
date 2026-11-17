@@ -15,6 +15,7 @@ use super::{
 };
 use crate::{
     db::LapceDb,
+    surface::Dock,
     window_tab::{CommonData, Focus},
 };
 
@@ -276,6 +277,21 @@ impl PanelData {
     ) -> Option<(usize, PanelPosition)> {
         self.panels
             .with_untracked(|panels| panel_position(panels, kind))
+    }
+
+    /// The dock the terminal group currently occupies.
+    ///
+    /// The stage is not a panel position, so a terminal placed below the editor reports
+    /// `Stage`; otherwise the panel's container decides. `Bottom` is the fallback for a
+    /// panel that is in no container at all, which is where terminals start. This is what
+    /// lets the workspace's `DockSet` record the dock that actually holds the tabs.
+    pub fn terminal_dock(&self) -> Dock {
+        if self.terminal_in_stage.get_untracked() {
+            return Dock::Stage;
+        }
+        self.panel_position(&PanelKind::Terminal)
+            .map(|(_, position)| position.dock())
+            .unwrap_or(Dock::Bottom)
     }
 
     pub fn is_panel_visible(&self, kind: &PanelKind) -> bool {

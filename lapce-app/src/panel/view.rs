@@ -225,8 +225,10 @@ pub fn panel_container_view(
     };
     let drop_view = {
         let panel = panel.clone();
+        let window_tab_data = window_tab_data.clone();
         move |position: PanelPosition| {
             let panel = panel.clone();
+            let window_tab_data = window_tab_data.clone();
             let dragging_over = create_rw_signal(false);
             empty()
                 .on_event(EventListener::DragEnter, move |_| {
@@ -264,6 +266,12 @@ pub fn panel_container_view(
                     {
                         dragging_over.set(false);
                         panel.move_panel_to_position(kind, &position);
+                        if kind == PanelKind::Terminal {
+                            // A dropped terminal group is no longer in the stage, and the
+                            // workspace's surface record has to follow it into the new dock.
+                            window_tab_data.panel.terminal_in_stage.set(false);
+                            window_tab_data.sync_terminal_dock();
+                        }
                         EventPropagation::Stop
                     } else {
                         EventPropagation::Continue

@@ -36,6 +36,11 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    live tabs, with four tests) and `TerminalTabInfo::strip_in_dock` +
    `surface_id`/`surface_ids` (one definition of a tab's surface identity). No PTY is
    touched and nothing renders from it yet, which is the point of doing this half first.
+   The record also follows the panel now: `PanelData::terminal_dock` names the dock the
+   group occupies (stage included), `DockSet::move_all` moves a whole group in tab order,
+   and `WindowTabData::sync_terminal_dock` runs on Move Terminal to Right/Bottom/Stage,
+   Reset Layout and a panel drop. Before that, moving the panel left the strip claiming
+   the bottom dock — a record `strip_in_dock` would have rendered as an empty group.
 2. **Mount one terminal layer per occupied dock.** The existing single layer follows one
    placeholder; generalise it to follow one placeholder per dock that has terminal tabs.
    Views are keyed by `SurfaceId`, so moving a tab re-parents its view.

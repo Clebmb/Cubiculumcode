@@ -2344,6 +2344,7 @@ impl WindowTabData {
             MoveTerminalStage => {
                 self.panel.terminal_in_stage.set(true);
                 self.common.focus.set(Focus::Panel(PanelKind::Terminal));
+                self.sync_terminal_dock();
             }
             MoveTerminalRight => {
                 self.panel.terminal_in_stage.set(false);
@@ -2352,6 +2353,7 @@ impl WindowTabData {
                     &crate::panel::position::PanelPosition::RightTop,
                 );
                 self.panel.show_panel(&PanelKind::Terminal);
+                self.sync_terminal_dock();
                 self.capture_active_layout();
             }
             MoveTerminalBottom => {
@@ -2361,10 +2363,12 @@ impl WindowTabData {
                     &crate::panel::position::PanelPosition::BottomLeft,
                 );
                 self.panel.show_panel(&PanelKind::Terminal);
+                self.sync_terminal_dock();
                 self.capture_active_layout();
             }
             ResetLayout => {
                 self.panel.reset_layout();
+                self.sync_terminal_dock();
                 self.capture_active_layout();
                 let terminal = self.active_terminal();
                 terminal.ensure_tab(
@@ -4051,24 +4055,42 @@ impl WindowTabData {
             && self.panel.is_panel_visible(&kind)
     }
 
-    /// Record a terminal in the active workspace's bottom dock.
+    /// Record a terminal in the dock its panel currently occupies.
     ///
     /// The PTY payload still lives in `TerminalPanelData`; this keeps the workspace
     /// model's strip in step with it so the dock can own the tab once the panel
-    /// retires.
+    /// retires. The dock comes from the panel's placement, not the bottom dock: a
+    /// terminal opened while the group is docked right belongs to the right strip.
     fn record_terminal_surface(&self, terminal_tab_id: crate::id::TerminalTabId) {
         let id =
             SurfaceId::from_parts(SurfaceKind::Terminal, terminal_tab_id.to_raw());
         let surface = Surface::new(id, SurfaceKind::Terminal, String::new());
+        let dock = self.panel.terminal_dock();
         let live = self.active_terminal().surface_ids();
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {
                 let docks = workspace.docks_mut();
                 docks.retain_terminal_surfaces(&live);
-                let strip = docks.strip_mut(Dock::Bottom);
+                let strip = docks.strip_mut(dock);
                 if !strip.contains(id) {
                     strip.push(surface);
                 }
+            }
+        });
+    }
+
+    /// Point the workspace's terminal surfaces at the dock the panel now occupies.
+    ///
+    /// `DockSet` is the model's record of which dock holds a surface (step 1 of
+    /// `docs/terminal-groups.md`). Moving the panel between docks used to leave the
+    /// strip claiming the bottom dock, so the record disagreed with what the user sees;
+    /// `TerminalTabInfo::strip_in_dock` reads it, so it has to be truthful.
+    pub(crate) fn sync_terminal_dock(&self) {
+        let dock = self.panel.terminal_dock();
+        let live = self.active_terminal().surface_ids();
+        self.workspaces.update(|workspaces| {
+            if let Some(workspace) = workspaces.active_mut() {
+                workspace.docks_mut().move_all(&live, dock);
             }
         });
     }
