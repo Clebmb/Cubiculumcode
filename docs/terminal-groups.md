@@ -66,6 +66,9 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    does that yet (`sync_terminal_dock` moves a whole group, and the sole-tab guard still
    limits drags), but step 3 must not carry tabs across groups until the views are mounted
    once, or scrollback is lost on every crossing.
+   The projection reads `docked-groups` and `terminal_in_stage` *tracked* (2026-11-17), so
+   flipping the setting at runtime or moving the panel into the stage re-partitions the
+   layers by itself instead of waiting for an unrelated change.
    Still open: docks other than the stage (right and rail have no placeholder of their
    own), and the panel-order special case that keeps a second group out of another
    container.
