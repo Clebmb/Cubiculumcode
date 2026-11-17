@@ -221,13 +221,12 @@ pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
     let config = window_tab_data.common.config;
     let dragging_over = create_rw_signal(false);
     let is_dragging_terminal = move || {
-        dragging
-            .with(|dragging| {
-                matches!(
-                    dragging,
-                    Some(DragContent::Panel(PanelKind::Terminal))
-                )
-            })
+        dragging.with(|dragging| {
+            matches!(
+                dragging,
+                Some(DragContent::Panel(PanelKind::Terminal)) | Some(DragContent::Surface(_))
+            )
+        })
     };
 
     empty()
@@ -252,8 +251,19 @@ pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
                 return EventPropagation::Continue;
             }
             dragging_over.set(false);
-            tracing::debug!("panel-drag: Drop stage");
-            window_tab_data.move_terminal_to_stage();
+            match dragging.get_untracked() {
+                // One tab dropped in the stage joins the stage group and keeps its shell;
+                // the panel and its other tabs stay where they are.
+                Some(DragContent::Surface(id)) => {
+                    tracing::debug!("panel-drag: Drop stage surface={}", id.raw());
+                    window_tab_data
+                        .move_terminal_tab_to_dock(id, crate::surface::Dock::Stage);
+                }
+                _ => {
+                    tracing::debug!("panel-drag: Drop stage group");
+                    window_tab_data.move_terminal_to_stage();
+                }
+            }
             EventPropagation::Stop
         })
         .style(move |s| {
@@ -318,20 +328,30 @@ pub fn panel_container_view(
                         position,
                         match dragging.get_untracked() {
                             Some(DragContent::Panel(kind)) => format!("{kind:?}"),
+                            Some(DragContent::Surface(id)) => {
+                                format!("surface {}", id.raw())
+                            }
                             Some(DragContent::EditorTab(_)) => "editor-tab".to_string(),
                             None => "none".to_string(),
                         },
                     );
-                    if let Some(DragContent::Panel(kind)) = dragging.get_untracked()
-                    {
-                        dragging_over.set(false);
-                        // One path for every way a panel changes dock: the drop has to
-                        // clear `terminal_in_stage` and move the workspace's surface
-                        // record too, exactly like the panel menus do.
-                        dropped.move_panel_to_dock(kind, &position);
-                        EventPropagation::Stop
-                    } else {
-                        EventPropagation::Continue
+                    match dragging.get_untracked() {
+                        // A single tab: only its dock record moves, so the panel, its
+                        // other tabs and this tab's shell all stay as they are.
+                        Some(DragContent::Surface(id)) => {
+                            dragging_over.set(false);
+                            dropped.move_terminal_tab_to_dock(id, position.dock());
+                            EventPropagation::Stop
+                        }
+                        Some(DragContent::Panel(kind)) => {
+                            dragging_over.set(false);
+                            // One path for every way a panel changes dock: the drop has to
+                            // clear `terminal_in_stage` and move the workspace's surface
+                            // record too, exactly like the panel menus do.
+                            dropped.move_panel_to_dock(kind, &position);
+                            EventPropagation::Stop
+                        }
+                        _ => EventPropagation::Continue,
                     }
                 })
                 .style(move |s| {

@@ -1,10 +1,10 @@
 # Per-dock terminal groups
 
-Status: step 1 (the model) and step 2 (mount each tab once, place it by dock) are in behind
-`[terminal] docked-groups` (default off, not yet verified in a running window); the drag
-payload (step 3) and the remaining special cases (step 4) are not.
+Status: steps 1–3 are in behind `[terminal] docked-groups` (default off, not yet verified in
+a running window): a tab drags as its own `SurfaceId` and the drop re-docks that one tab.
+Step 4 (the remaining special cases) is not.
 Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16, step 2
-mount-once 2026-11-17.
+mount-once 2026-11-17, step 3 per-tab drag 2026-11-17.
 
 ## Problem
 
@@ -107,9 +107,19 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    move becomes a transfer of the payload — that also retires the panel-order special case
    (step 4) and makes new-tab-in-this-dock natural. The stage's drop zone (2026-11-17)
    moves the whole group only, so it does not cross a tab.
-3. **Drag payload.** Add `DragContent::Surface(SurfaceId)` so a terminal tab drags as
-   itself; drop targets call `DockSet::move_surface`. Keep `DragContent::Panel` for
-   panel icons. Remove the sole-tab guard from `d45cc486`.
+3. **Drag payload. (Done 2026-11-17.)** `DragContent::Surface(SurfaceId)` exists, so a
+   terminal tab drags as itself, and every drop path moves that tab with
+   `DockSet::move_surface` through `WindowTabData::move_terminal_tab_to_dock`: the three
+   panel containers use the dropped container's dock, and the stage zone puts the tab in
+   the stage group without moving the panel. `tab_info` and the panel's own placement are
+   untouched, so the tab keeps its shell — the mount-once layer above is what makes that
+   safe. `DragContent::Panel` stays for panel icons and still moves the whole group;
+   `is_panel()` covers both payloads so the drop zones highlight for either. The payload
+   depends on state: with `docked-groups` on and the panel in a real dock a tab produces
+   `Surface` and the sole-tab guard from `d45cc486` no longer applies. With grouping off,
+   or the panel in the stage, it still produces `Panel(Terminal)` behind that guard,
+   because there a second group cannot exist and a one-tab move would have nowhere to
+   render. The `terminal-drag:` line now logs the surface and the payload kind.
 4. **Retire special cases.** `terminal_in_stage` and the terminal's entry in the panel
    order are replaced by the dock lookup; delete `PanelKind::Terminal` only if the saved
    panel order is replaced by `DockSet` (see `surfaces.md`).

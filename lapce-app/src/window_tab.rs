@@ -118,12 +118,16 @@ pub enum Focus {
 #[derive(Clone)]
 pub enum DragContent {
     Panel(PanelKind),
+    /// One surface dragged on its own — a terminal tab moved between dock groups, which
+    /// re-docks that tab alone instead of moving its whole panel.
+    Surface(SurfaceId),
     EditorTab(EditorTabChild),
 }
 
 impl DragContent {
+    /// Whether this payload re-docks surfaces, so the panel drop zones take it.
     pub fn is_panel(&self) -> bool {
-        matches!(self, DragContent::Panel(_))
+        matches!(self, DragContent::Panel(_) | DragContent::Surface(_))
     }
 }
 
@@ -4184,6 +4188,23 @@ impl WindowTabData {
             }
             self.sync_terminal_dock();
         }
+    }
+
+    /// Move one terminal tab to `dock` — the per-tab drop a `DragContent::Surface` carries.
+    ///
+    /// Only the workspace's strip record changes: `tab_info` keeps the tab, and the grouped
+    /// layer places a tab by its dock, so the shell and its scrollback survive the move.
+    pub(crate) fn move_terminal_tab_to_dock(&self, id: SurfaceId, dock: Dock) -> bool {
+        let mut moved = false;
+        self.workspaces.update(|workspaces| {
+            if let Some(workspace) = workspaces.active_mut() {
+                moved = workspace.docks_mut().move_surface(id, dock);
+            }
+        });
+        if moved {
+            self.capture_active_layout();
+        }
+        moved
     }
 
     pub(crate) fn sync_terminal_dock(&self) {

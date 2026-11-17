@@ -406,6 +406,7 @@ fn terminal_tab_header(
     let icon_width = create_rw_signal(0.0);
     let scroll_size = create_rw_signal(Size::ZERO);
     let panel_close = window_tab_data.clone();
+    let panel = window_tab_data.panel.clone();
 
     stack((
         scroll(dyn_stack(
@@ -433,6 +434,9 @@ fn terminal_tab_header(
                 let local_terminal = terminal.clone();
                 let panel_close = panel_close.clone();
                 let terminal_tab_id = tab.terminal_tab_id;
+                // The drag payload names the tab by surface, so it is read before `tab` is
+                // moved into the title and status closures.
+                let surface = TerminalTabInfo::surface_id(&tab);
 
                 let title = {
                     let tab = tab.clone();
@@ -589,28 +593,37 @@ fn terminal_tab_header(
                 .draggable()
                 .on_event_stop(EventListener::DragStart, {
                     let terminal = terminal.clone();
+                    let panel = panel.clone();
                     move |_| {
-                        // The drop moves the whole terminal panel, so a tab drag is only
-                        // honoured when the panel holds that one tab. With several tabs it
-                        // would carry all of them away; per-tab docking needs one terminal
-                        // group per dock.
+                        // With docked groups on and the panel in a real dock, a tab drags as
+                        // its own surface: the drop re-docks that one tab and the grouped
+                        // layer re-places its view, so the shell keeps running. With
+                        // grouping off there is one group, where a single tab has nowhere
+                        // to go, so the drag keeps the whole-panel payload and the sole-tab
+                        // guard it had.
+                        let grouped = config.get_untracked().terminal.docked_groups
+                            && !panel.terminal_in_stage.get_untracked();
                         let single = terminal
                             .tab_info
                             .with_untracked(|info| info.tabs.len() <= 1);
+                        let payload = if grouped {
+                            Some(DragContent::Surface(surface))
+                        } else {
+                            single.then_some(DragContent::Panel(PanelKind::Terminal))
+                        };
                         // Diagnosis for the right-dock drag that never starts (see
                         // STATUS "right-dock drags"): a start here with
                         // `already_dragging` set means an earlier drag never ended.
                         tracing::debug!(
-                            "terminal-drag: DragStart tab={:?} tabs={} single={} allowed={} already_dragging={}",
+                            "terminal-drag: DragStart tab={:?} surface={} tabs={} grouped={} payload={} already_dragging={}",
                             terminal_tab_id,
+                            surface.raw(),
                             terminal.tab_info.with_untracked(|info| info.tabs.len()),
-                            single,
-                            single,
+                            grouped,
+                            if grouped { "surface" } else { "panel" },
                             dragging.get_untracked().is_some(),
                         );
-                        dragging.set(
-                            single.then_some(DragContent::Panel(PanelKind::Terminal)),
-                        );
+                        dragging.set(payload);
                     }
                 })
                 .on_event_stop(EventListener::DragEnd, move |_| {
