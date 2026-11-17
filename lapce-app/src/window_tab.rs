@@ -486,6 +486,11 @@ impl WindowTabData {
             .with_untracked(|layouts| layouts.get(&workspace).cloned())
         {
             self.panel.restore_layout(&saved);
+            // The workspace being activated may keep its terminal in the stage, and the
+            // dock record has to agree before a terminal group is projected from it.
+            if saved.terminal_in_stage {
+                self.sync_terminal_dock();
+            }
         }
     }
 
@@ -825,6 +830,11 @@ impl WindowTabData {
             .with_untracked(|layouts| layouts.get(&workspace).cloned())
         {
             self.panel.restore_layout(&saved);
+            // A restored layout can put the terminal in the stage; the workspace's dock
+            // record has to agree with it, because a terminal group is projected from it.
+            if saved.terminal_in_stage {
+                self.sync_terminal_dock();
+            }
         }
     }
 

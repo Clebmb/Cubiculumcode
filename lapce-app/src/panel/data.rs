@@ -128,6 +128,14 @@ pub struct PanelInfo {
     pub styles: im::HashMap<PanelPosition, PanelStyle>,
     pub size: PanelSize,
     pub sections: im::HashMap<PanelSection, bool>,
+    /// The editor area sits in the right dock instead of the stage. Absent in older
+    /// records, which restore it to the stage.
+    #[serde(default)]
+    pub editor_in_right: bool,
+    /// The terminal panel sits in the stage instead of its dock. Absent in older records,
+    /// which restore it to its dock.
+    #[serde(default)]
+    pub terminal_in_stage: bool,
 }
 
 #[derive(Clone)]
@@ -202,10 +210,13 @@ impl PanelData {
                 .into_iter()
                 .map(|(key, value)| (key, value.get_untracked()))
                 .collect(),
+            editor_in_right: self.editor_in_right.get_untracked(),
+            terminal_in_stage: self.terminal_in_stage.get_untracked(),
         }
     }
 
-    /// Apply a saved panel layout: order, visibility and fractions.
+    /// Apply a saved panel layout: order, visibility, fractions and where the editor and
+    /// terminal layers sit.
     ///
     /// Only signals change, so panel views are moved or shown/hidden rather than
     /// rebuilt. That is what keeps a workspace switch from disturbing terminals.
@@ -213,6 +224,8 @@ impl PanelData {
         self.panels.set(ensure_projects_panel(info.panels.clone()));
         self.styles.set(info.styles.clone());
         self.size.set(info.size.clone());
+        self.editor_in_right.set(info.editor_in_right);
+        self.terminal_in_stage.set(info.terminal_in_stage);
     }
 
     /// The layout a fresh window starts with.
@@ -222,6 +235,8 @@ impl PanelData {
             styles: default_panel_styles(),
             size: default_panel_size(),
             sections: im::HashMap::new(),
+            editor_in_right: false,
+            terminal_in_stage: false,
         }
     }
 
@@ -537,5 +552,35 @@ mod tests {
         assert_eq!(right_dock_width_for_editor(250.0), MIN_EDITOR_DOCK_WIDTH);
         assert_eq!(right_dock_width_for_editor(320.0), 320.0);
         assert_eq!(right_dock_width_for_editor(480.0), 480.0);
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn placement_flags_survive_a_record_and_default_to_the_stage() {
+        let mut info = PanelData::default_info();
+        info.editor_in_right = true;
+        info.terminal_in_stage = true;
+        let mut value = serde_json::to_value(&info).unwrap();
+        let parsed: PanelInfo = serde_json::from_value(value.clone()).unwrap();
+        assert!(parsed.editor_in_right);
+        assert!(parsed.terminal_in_stage);
+
+        // An older record has neither key: both must fall back to the pre-move layout.
+        let object = value.as_object_mut().unwrap();
+        object.remove("editor_in_right");
+        object.remove("terminal_in_stage");
+        let older: PanelInfo = serde_json::from_value(value).unwrap();
+        assert!(
+            !older.editor_in_right,
+            "an older record restores the editor to the stage"
+        );
+        assert!(
+            !older.terminal_in_stage,
+            "an older record restores the terminal to its dock"
+        );
     }
 }
