@@ -307,8 +307,18 @@ impl PanelData {
     /// `Stage`; otherwise the panel's container decides. `Bottom` is the fallback for a
     /// panel that is in no container at all, which is where terminals start. This is what
     /// lets the workspace's `DockSet` record the dock that actually holds the tabs.
-    pub fn terminal_dock(&self) -> Dock {
-        if self.terminal_in_stage.get_untracked() {
+    ///
+    /// This is the one place the stage flag becomes a dock. The group projection, the bars
+    /// and the tab placements all ask about a `Dock` (`docs/terminal-groups.md`, step 4), so
+    /// a second group is a dock question rather than an "in the stage" one. `tracked` picks
+    /// whether a read re-runs the caller when the panel moves.
+    pub fn terminal_dock(&self, tracked: bool) -> Dock {
+        let in_stage = if tracked {
+            self.terminal_in_stage.get()
+        } else {
+            self.terminal_in_stage.get_untracked()
+        };
+        if in_stage {
             return Dock::Stage;
         }
         self.panel_position(&PanelKind::Terminal)

@@ -4137,7 +4137,7 @@ impl WindowTabData {
         let id =
             SurfaceId::from_parts(SurfaceKind::Terminal, terminal_tab_id.to_raw());
         let surface = Surface::new(id, SurfaceKind::Terminal, String::new());
-        let dock = self.panel.terminal_dock();
+        let dock = self.panel.terminal_dock(false);
         let live = self.active_terminal().surface_ids();
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {
@@ -4195,6 +4195,19 @@ impl WindowTabData {
     /// Only the workspace's strip record changes: `tab_info` keeps the tab, and the grouped
     /// layer places a tab by its dock, so the shell and its scrollback survive the move.
     pub(crate) fn move_terminal_tab_to_dock(&self, id: SurfaceId, dock: Dock) -> bool {
+        // A lone tab can only land in a dock that renders a group of its own. Dropping one
+        // on a dock with no placeholder would write a strip record that no group ever
+        // draws, so the move is refused instead (see `docs/terminal-groups.md`, step 4).
+        let panel_dock = self.panel.terminal_dock(false);
+        if !crate::panel::terminal_view::tab_dock_accepted(dock, panel_dock) {
+            tracing::debug!(
+                "terminal-drag: drop refused surface={} dock={:?} panel_dock={:?}",
+                id.raw(),
+                dock,
+                panel_dock,
+            );
+            return false;
+        }
         let mut moved = false;
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {
@@ -4208,7 +4221,7 @@ impl WindowTabData {
     }
 
     pub(crate) fn sync_terminal_dock(&self) {
-        let dock = self.panel.terminal_dock();
+        let dock = self.panel.terminal_dock(false);
         let live = self.active_terminal().surface_ids();
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {

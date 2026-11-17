@@ -2,9 +2,11 @@
 
 Status: steps 1–3 are in behind `[terminal] docked-groups` (default off, not yet verified in
 a running window): a tab drags as its own `SurfaceId` and the drop re-docks that one tab.
-Step 4 (the remaining special cases) is not.
+Step 4 is half done: group placement now asks in docks and a lone tab only lands where a
+group renders, but a dock other than the stage still has no placeholder of its own.
 Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16, step 2
-mount-once 2026-11-17, step 3 per-tab drag 2026-11-17.
+mount-once 2026-11-17, step 3 per-tab drag 2026-11-17, step 4 dock-typed placement
+2026-11-17.
 
 ## Problem
 
@@ -123,6 +125,17 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
 4. **Retire special cases.** `terminal_in_stage` and the terminal's entry in the panel
    order are replaced by the dock lookup; delete `PanelKind::Terminal` only if the saved
    panel order is replaced by `DockSet` (see `surfaces.md`).
+   First half (2026-11-17): the stage flag is read in exactly one place now,
+   `PanelData::terminal_dock(tracked)`, and everything downstream asks in `Dock` —
+   `slot_for` turns a dock into a rectangle, `group_for` takes the panel's own dock, and
+   the drag payload tests `terminal_dock(false) != Dock::Stage`. A tab drop is honest for
+   the same reason: `move_terminal_tab_to_dock` refuses a lone tab on a dock that has no
+   placeholder (`tab_dock_accepted`), because the strip record it would write names a
+   group nothing draws. Before this, a tab dragged onto the right dock moved its record
+   while the tab kept rendering in the primary group — a record that disagreed with the
+   screen. One new test plus the four existing group tests rewritten to pass a dock.
+   Second half: a *third* group needs space reserved in some other dock, which is the
+   per-dock `TerminalPanelData` design the risks section describes. Not started.
 5. **Persistence. (Done 2026-11-17.)** `TerminalTabSnapshot` gained a `dock` field
    (`Dock` is now `serde` + `Default = Bottom`, written as `"dock":"stage"`), filled from
    the live strip in `WindowTabData::terminal_tabs_for` because a surface id only exists

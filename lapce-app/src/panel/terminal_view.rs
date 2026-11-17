@@ -119,16 +119,15 @@ fn content_rect(slot: Rect, bar_height: f64) -> Rect {
 
 /// Which dock group a surface belongs to.
 ///
-/// Pure for the same reason. Grouping off means one group; while the whole terminal panel
-/// sits in the stage the primary group owns every tab, which is the state
-/// `sync_terminal_dock` records.
+/// Pure for the same reason. Grouping off means one group; while the panel's own dock is
+/// the stage it owns every tab, which is the state `sync_terminal_dock` records.
 fn group_for(
     id: SurfaceId,
     stage: &[SurfaceId],
     grouped: bool,
-    in_stage: bool,
+    panel_dock: Dock,
 ) -> TerminalGroup {
-    if !grouped || in_stage {
+    if !grouped || panel_dock == Dock::Stage {
         TerminalGroup::Primary
     } else if stage.contains(&id) {
         TerminalGroup::Stage
@@ -159,19 +158,27 @@ fn stage_ids(window_tab_data: &WindowTabData, workspace: Option<WorkspaceId>) ->
 
 /// The window rectangle a group's bar and content are placed in.
 ///
-/// The primary group follows the dock placeholder, or the stage one while the whole
-/// terminal panel sits in the stage; the stage group is always the stage.
+/// The primary group follows the dock placeholder, or the stage one while the panel's own
+/// dock is the stage; the stage group is always the stage. Both readings go through
+/// `terminal_dock`, so this is the only place a dock turns into a rectangle.
 fn slot_for(panel: &PanelData, group: TerminalGroup) -> Rect {
     match group {
         TerminalGroup::Stage => panel.terminal_stage_slot.get(),
-        _ => {
-            if panel.terminal_in_stage.get() {
-                panel.terminal_stage_slot.get()
-            } else {
-                panel.terminal_slot.get()
-            }
+        _ if panel.terminal_dock(true) == Dock::Stage => {
+            panel.terminal_stage_slot.get()
         }
+        _ => panel.terminal_slot.get(),
     }
+}
+
+/// Whether a single tab may be re-docked onto `target`.
+///
+/// Only a dock that renders a group of its own takes a lone tab: the stage, which has its
+/// own placeholder, or the dock the panel itself occupies. Every other dock has no
+/// placeholder yet (`docs/terminal-groups.md`, step 4), so recording the move there would
+/// leave a strip naming a group that is never drawn.
+pub(crate) fn tab_dock_accepted(target: Dock, panel_dock: Dock) -> bool {
+    target == Dock::Stage || target == panel_dock
 }
 
 /// The group one tab belongs to, read reactively from the same inputs as `group_tabs`.
@@ -181,13 +188,18 @@ fn tab_group(
     tab: &TerminalTabData,
 ) -> TerminalGroup {
     let grouped = window_tab_data.common.config.get().terminal.docked_groups;
-    let in_stage = window_tab_data.panel.terminal_in_stage.get();
-    let stage = if grouped && !in_stage {
+    let panel_dock = window_tab_data.panel.terminal_dock(true);
+    let stage = if grouped && panel_dock != Dock::Stage {
         stage_ids(window_tab_data, workspace)
     } else {
         Vec::new()
     };
-    group_for(TerminalTabInfo::surface_id(tab), &stage, grouped, in_stage)
+    group_for(
+        TerminalTabInfo::surface_id(tab),
+        &stage,
+        grouped,
+        panel_dock,
+    )
 }
 
 /// The tab a group shows, by identity. `None` when the group holds no tabs.
@@ -231,7 +243,7 @@ fn group_tabs(
     // the stage strip. The stage layer is hidden in that case, so it must stay empty —
     // two layers listing the same tab would mount its terminal view twice — and the
     // primary layer takes the whole list.
-    if window_tab_data.panel.terminal_in_stage.get() {
+    if window_tab_data.panel.terminal_dock(true) == Dock::Stage {
         return match group {
             TerminalGroup::Primary => {
                 terminal.tab_info.with(|info| (info.tabs.clone(), info.active))
@@ -602,7 +614,7 @@ fn terminal_tab_header(
                         // to go, so the drag keeps the whole-panel payload and the sole-tab
                         // guard it had.
                         let grouped = config.get_untracked().terminal.docked_groups
-                            && !panel.terminal_in_stage.get_untracked();
+                            && panel.terminal_dock(false) != Dock::Stage;
                         let single = terminal
                             .tab_info
                             .with_untracked(|info| info.tabs.len() <= 1);
@@ -908,8 +920,10 @@ fn tab_secondary_click(
 
 #[cfg(test)]
 mod tests {
-    use super::{content_rect, group_for, group_indices, TerminalGroup};
-    use crate::surface::SurfaceId;
+    use super::{
+        content_rect, group_for, group_indices, tab_dock_accepted, TerminalGroup,
+    };
+    use crate::surface::{Dock, SurfaceId};
     use floem::kurbo::Rect;
 
     fn ids(raw: &[u64]) -> Vec<SurfaceId> {
@@ -992,23 +1006,34 @@ mod tests {
         let listed = ids(&[2])[0];
         let unlisted = ids(&[1])[0];
         assert_eq!(
-            group_for(listed, &stage, true, false),
+            group_for(listed, &stage, true, Dock::Bottom),
             TerminalGroup::Stage
         );
         // A stale stage record must not move a tab while grouping is off...
         assert_eq!(
-            group_for(listed, &stage, false, false),
+            group_for(listed, &stage, false, Dock::Bottom),
             TerminalGroup::Primary
         );
         // ...nor while the whole panel sits in the stage, where primary owns every tab.
         assert_eq!(
-            group_for(listed, &stage, true, true),
+            group_for(listed, &stage, true, Dock::Stage),
             TerminalGroup::Primary
         );
         assert_eq!(
-            group_for(unlisted, &stage, true, false),
+            group_for(unlisted, &stage, true, Dock::Bottom),
             TerminalGroup::Primary
         );
+    }
+
+    #[test]
+    fn a_single_tab_only_lands_in_the_stage_or_the_panels_own_dock() {
+        // The stage always renders a group of its own...
+        assert!(tab_dock_accepted(Dock::Stage, Dock::Bottom));
+        // ...and so does the dock the panel occupies.
+        assert!(tab_dock_accepted(Dock::Bottom, Dock::Bottom));
+        // A dock holding no placeholder takes no lone tab: the record would name a group
+        // that never renders.
+        assert!(!tab_dock_accepted(Dock::Bottom, Dock::Stage));
     }
 
     #[test]

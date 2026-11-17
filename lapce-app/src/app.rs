@@ -2669,7 +2669,7 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         let bottom_height = bottom_height.clone();
         let in_right = window_tab_data.panel.editor_in_right;
         let slot = window_tab_data.panel.editor_stage_slot;
-        let terminal_in_stage = window_tab_data.panel.terminal_in_stage;
+        let stage_panel = window_tab_data.panel.clone();
         let terminal_stage_slot = window_tab_data.panel.terminal_stage_slot;
         stack((
             slot_placeholder(slot).style(move |s| {
@@ -2683,9 +2683,11 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
                     .min_height(0.0)
                     .flex_grow(1.0f32)
                     .border_top(1.0)
-                    .apply_if(!terminal_in_stage.get() && !stage_group.get(), |s| {
-                        s.hide()
-                    })
+                    .apply_if(
+                        stage_panel.terminal_dock(true) != crate::surface::Dock::Stage
+                            && !stage_group.get(),
+                        |s| s.hide(),
+                    )
             }),
             empty().style(move |s| s.width_pct(100.0).height(bottom_height() as f32)),
             // Last, so a terminal dragged onto the stage lands here instead of nowhere.
