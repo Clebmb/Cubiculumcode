@@ -432,6 +432,21 @@ impl TerminalPanelData {
     }
 
     pub fn snapshot_tabs(&self) -> (Vec<TerminalTabSnapshot>, usize) {
+        let (tagged, active) = self.snapshot_tabs_tagged();
+        (
+            tagged.into_iter().map(|(_, tab)| tab).collect(),
+            active,
+        )
+    }
+
+    /// The saved tabs, each tagged with the surface it belongs to.
+    ///
+    /// A tab whose panes are all run/debug panes is skipped below, so a record's position
+    /// is not a tab's position. Anything that lines a record up with a live tab — the
+    /// dock a tab is in, for instance — must use the tag rather than the index.
+    pub fn snapshot_tabs_tagged(
+        &self,
+    ) -> (Vec<(SurfaceId, TerminalTabSnapshot)>, usize) {
         let restore_scrollback = self
             .common
             .config
@@ -485,17 +500,20 @@ impl TerminalPanelData {
                 if tab_index == info.active {
                     active_tab = tabs.len();
                 }
-                tabs.push(TerminalTabSnapshot {
-                    panes,
-                    active: active_pane,
-                    split_axis: match tab.split_axis.get_untracked() {
-                        SplitAxis::Row => TerminalSplitSnapshot::Row,
-                        SplitAxis::Column => TerminalSplitSnapshot::Column,
+                tabs.push((
+                    TerminalTabInfo::surface_id(tab),
+                    TerminalTabSnapshot {
+                        panes,
+                        active: active_pane,
+                        split_axis: match tab.split_axis.get_untracked() {
+                            SplitAxis::Row => TerminalSplitSnapshot::Row,
+                            SplitAxis::Column => TerminalSplitSnapshot::Column,
+                        },
+                        // The panel does not know which dock holds a tab; the caller reads
+                        // that from the workspace's strips and fills it in.
+                        dock: Dock::Bottom,
                     },
-                    // The panel does not know which dock holds a tab; the caller reads
-                    // that from the workspace's strips and fills it in.
-                    dock: Dock::Bottom,
-                });
+                ));
             }
             let active = active_tab.min(tabs.len().saturating_sub(1));
             (tabs, active)
@@ -503,14 +521,19 @@ impl TerminalPanelData {
     }
 
     /// Recreate saved shell tabs, including every split pane.
+    /// Recreate saved tabs, returning `(record index, surface)` for every tab created.
+    ///
+    /// A record with no panes creates nothing, so the returned index is what lets a caller
+    /// attach per-record state (the dock) without assuming positions line up.
     pub fn restore_tabs(
         &self,
         snapshots: &[TerminalTabSnapshot],
         active: usize,
         fallback: Option<TerminalProfile>,
-    ) {
+    ) -> Vec<(usize, SurfaceId)> {
+        let mut created = Vec::new();
         if snapshots.is_empty() {
-            return;
+            return created;
         }
         let restore_scrollback = self
             .common
@@ -519,7 +542,7 @@ impl TerminalPanelData {
             .terminal
             .restore_scrollback;
         let workspace = self.terminal_workspace();
-        for snapshot in snapshots {
+        for (index, snapshot) in snapshots.iter().enumerate() {
             let Some(first) = snapshot.panes.first() else {
                 continue;
             };
@@ -562,11 +585,14 @@ impl TerminalPanelData {
             });
             tab.active
                 .set(snapshot.active.min(snapshot.panes.len().saturating_sub(1)));
+            let surface = TerminalTabInfo::surface_id(&tab);
             self.insert_terminal_tab(tab);
+            created.push((index, surface));
         }
         self.tab_info.update(|info| {
             info.active = active.min(info.tabs.len().saturating_sub(1));
         });
+        created
     }
 
 

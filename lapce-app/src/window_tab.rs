@@ -908,18 +908,20 @@ impl WindowTabData {
             .expect("the panel was just inserted");
         if created {
             if let Some((tabs, active)) = saved_tabs {
-                panel.restore_tabs(&tabs, active, fallback_profile);
-                // A saved tab returns to the dock it was in. The surfaces were just minted
-                // in record order, so a record's dock is applied to the surface at the same
-                // position; the bottom dock is where a fresh surface already is.
-                let surfaces = panel.tab_info.with_untracked(|info| info.surface_ids());
+                let created = panel.restore_tabs(&tabs, active, fallback_profile);
+                // A saved tab returns to the dock it was in. `created` ties each new
+                // surface to the record it came from, because a record with no panes
+                // creates no tab. The bottom dock is where a fresh surface already is.
                 let mut docks = self.workspaces.with_untracked(|set| {
                     set.get(workspace)
                         .map(|workspace| workspace.docks().clone())
                 });
                 if let Some(docks) = docks.as_mut() {
                     let mut moved = false;
-                    for (record, surface) in tabs.iter().zip(surfaces) {
+                    for (index, surface) in created {
+                        let Some(record) = tabs.get(index) else {
+                            continue;
+                        };
                         if record.dock != Dock::Bottom {
                             moved |= docks.move_surface(surface, record.dock);
                         }
@@ -3775,27 +3777,24 @@ impl WindowTabData {
         &self,
         workspace: WorkspaceId,
     ) -> (Vec<TerminalTabSnapshot>, usize) {
-        if let Some((mut tabs, active)) = self
-            .terminals
-            .with_untracked(|panels| panels.get(workspace).map(|panel| panel.snapshot_tabs()))
-        {
+        if let Some((mut tagged, active)) = self.terminals.with_untracked(|panels| {
+            panels
+                .get(workspace)
+                .map(|panel| panel.snapshot_tabs_tagged())
+        }) {
             // Surfaces are minted per session, so the record's dock comes from the live
-            // strip. Without this a grouped layout would always come back in the bottom
-            // dock, because `snapshot_tabs` only knows the panel's tabs.
-            let surfaces = self.terminals.with_untracked(|panels| {
-                panels
-                    .get(workspace)
-                    .map(|panel| panel.tab_info.with_untracked(|info| info.surface_ids()))
-            });
+            // strip. The surface comes with the record: a record's position is not a
+            // tab's position, because tabs holding only run/debug panes are skipped.
             let docks = self.workspaces.with_untracked(|set| {
                 set.get(workspace)
                     .map(|workspace| workspace.docks().clone())
             });
-            if let (Some(surfaces), Some(docks)) = (surfaces, docks) {
-                for (tab, surface) in tabs.iter_mut().zip(surfaces) {
-                    tab.dock = docks.dock_of(surface).unwrap_or(Dock::Bottom);
+            if let Some(docks) = docks {
+                for (surface, tab) in tagged.iter_mut() {
+                    tab.dock = docks.dock_of(*surface).unwrap_or(Dock::Bottom);
                 }
             }
+            let tabs = tagged.into_iter().map(|(_, tab)| tab).collect();
             return (tabs, active);
         }
         self.workspaces
