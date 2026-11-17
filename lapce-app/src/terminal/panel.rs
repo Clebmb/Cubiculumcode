@@ -492,6 +492,9 @@ impl TerminalPanelData {
                         SplitAxis::Row => TerminalSplitSnapshot::Row,
                         SplitAxis::Column => TerminalSplitSnapshot::Column,
                     },
+                    // The panel does not know which dock holds a tab; the caller reads
+                    // that from the workspace's strips and fills it in.
+                    dock: Dock::Bottom,
                 });
             }
             let active = active_tab.min(tabs.len().saturating_sub(1));

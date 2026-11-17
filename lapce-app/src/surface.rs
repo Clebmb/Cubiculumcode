@@ -11,14 +11,21 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use serde::{Deserialize, Serialize};
+
 use crate::editor_tab::EditorTabChild;
 
 /// A place a surface can live. Mirrors the roadmap's regions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+///
+/// `Bottom` is the default because it is where a tab lands when nothing says otherwise,
+/// including in records written before a tab's dock was persisted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Dock {
     Rail,
     Stage,
     Right,
+    #[default]
     Bottom,
 }
 

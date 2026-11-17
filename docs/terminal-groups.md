@@ -75,8 +75,15 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
 4. **Retire special cases.** `terminal_in_stage` and the terminal's entry in the panel
    order are replaced by the dock lookup; delete `PanelKind::Terminal` only if the saved
    panel order is replaced by `DockSet` (see `surfaces.md`).
-5. **Persistence.** Store each terminal's dock with its saved pane (`WorkspaceSnapshot`
-   terminal records); older snapshots restore into the bottom dock.
+5. **Persistence. (Done 2026-11-17.)** `TerminalTabSnapshot` gained a `dock` field
+   (`Dock` is now `serde` + `Default = Bottom`, written as `"dock":"stage"`), filled from
+   the live strip in `WindowTabData::terminal_tabs_for` because a surface id only exists
+   for the session that minted it. Restore applies a record's dock to the freshly created
+   surface at the same position, so a grouped layout comes back where it was. Records
+   written before the field — and the older flat `{title, cwd}` form — deserialize to the
+   bottom dock, which is exactly the pre-group layout. Three tests: the round trip writes
+   `stage` and parses it back, a record without a dock gets `Bottom`, and the flat form
+   still parses.
 
 ## Risks
 

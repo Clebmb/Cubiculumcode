@@ -3,7 +3,12 @@ use std::{collections::HashMap, fmt::Display, path::PathBuf};
 use lapce_rpc::terminal::TerminalProfile;
 use serde::{Deserialize, Serialize};
 
-use crate::{debug::LapceBreakpoint, main_split::SplitInfo, panel::data::PanelInfo};
+use crate::{
+    debug::LapceBreakpoint,
+    main_split::SplitInfo,
+    panel::data::PanelInfo,
+    surface::Dock,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub struct SshHost {
@@ -193,6 +198,10 @@ pub struct TerminalTabSnapshot {
     pub active: usize,
     #[serde(default)]
     pub split_axis: TerminalSplitSnapshot,
+    /// The dock this tab was in, so a grouped layout survives a relaunch. Absent in older
+    /// records, which restore into the bottom dock.
+    #[serde(default)]
+    pub dock: Dock,
 }
 
 #[derive(Deserialize)]
@@ -204,6 +213,8 @@ enum TerminalTabSnapshotRepr {
         active: usize,
         #[serde(default)]
         split_axis: TerminalSplitSnapshot,
+        #[serde(default)]
+        dock: Dock,
     },
     One {
         #[serde(default)]
@@ -214,6 +225,8 @@ enum TerminalTabSnapshotRepr {
         cwd: Option<PathBuf>,
         #[serde(default)]
         title_from_shell: bool,
+        #[serde(default)]
+        dock: Dock,
     },
 }
 
@@ -227,16 +240,19 @@ impl<'de> Deserialize<'de> for TerminalTabSnapshot {
                 panes,
                 active,
                 split_axis,
+                dock,
             } => Self {
                 panes,
                 active,
                 split_axis,
+                dock,
             },
             TerminalTabSnapshotRepr::One {
                 profile,
                 title,
                 cwd,
                 title_from_shell,
+                dock,
             } => Self {
                 panes: vec![TerminalPaneSnapshot {
                     profile,
@@ -247,6 +263,7 @@ impl<'de> Deserialize<'de> for TerminalTabSnapshot {
                 }],
                 active: 0,
                 split_axis: TerminalSplitSnapshot::Row,
+                dock,
             },
         })
     }
@@ -331,10 +348,21 @@ mod tests {
             ],
             active: 1,
             split_axis: TerminalSplitSnapshot::Column,
+            dock: Dock::Stage,
         };
         let json = serde_json::to_string(&tab).unwrap();
+        assert!(json.contains("\"dock\":\"stage\""), "dock is written: {json}");
         let parsed: TerminalTabSnapshot = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, tab);
+    }
+
+    #[test]
+    fn a_record_without_a_dock_restores_into_the_bottom_dock() {
+        let parsed: TerminalTabSnapshot = serde_json::from_str(
+            r#"{"panes":[{"title":"src"}],"active":0}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.dock, Dock::Bottom);
     }
 
     #[test]
@@ -348,5 +376,6 @@ mod tests {
         assert!(parsed.panes[0].scrollback.is_empty());
         assert_eq!(parsed.active, 0);
         assert_eq!(parsed.split_axis, TerminalSplitSnapshot::Row);
+        assert_eq!(parsed.dock, Dock::Bottom);
     }
 }
