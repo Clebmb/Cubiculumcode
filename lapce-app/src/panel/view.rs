@@ -592,7 +592,7 @@ fn panel_picker(
     let dragging = window_tab_data.common.dragging;
     let is_bottom = position.is_bottom();
     let is_first = position.is_first();
-    let add_panel = panel.clone();
+    let add_menu_data = window_tab_data.clone();
     let icons = dyn_stack(
         move || {
             panel
@@ -704,7 +704,7 @@ fn panel_picker(
                 })
                 .style(|s| s.padding(1.0))
                 .on_secondary_click_stop({
-                    let panel = panel.clone();
+                    let window_tab_data = window_tab_data.clone();
                     move |_| {
                         let mut menu = Menu::new("");
                         for (label, target) in [
@@ -712,9 +712,9 @@ fn panel_picker(
                             ("Move to Right Dock", PanelPosition::RightTop),
                             ("Move to Bottom Dock", PanelPosition::BottomLeft),
                         ] {
-                            let panel = panel.clone();
+                            let window_tab_data = window_tab_data.clone();
                             menu = menu.entry(MenuItem::new(label).action(move || {
-                                panel.move_panel_to_position(p, &target);
+                                window_tab_data.move_panel_to_dock(p, &target);
                             }));
                         }
                         show_context_menu(menu, None);
@@ -775,10 +775,10 @@ fn panel_picker(
                 ("Problems", PanelKind::Problem),
                 ("Document Symbol", PanelKind::DocumentSymbol),
             ] {
-                let panel = add_panel.clone();
+                let window_tab_data = add_menu_data.clone();
                 let position = position;
                 menu = menu.entry(MenuItem::new(label).action(move || {
-                    panel.move_panel_to_position(kind, &position);
+                    window_tab_data.move_panel_to_dock(kind, &position);
                 }));
             }
             show_context_menu(menu, None);

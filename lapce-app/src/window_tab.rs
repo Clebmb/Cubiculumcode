@@ -4137,6 +4137,26 @@ impl WindowTabData {
     /// `docs/terminal-groups.md`). Moving the panel between docks used to leave the
     /// strip claiming the bottom dock, so the record disagreed with what the user sees;
     /// `TerminalTabInfo::strip_in_dock` reads it, so it has to be truthful.
+    /// Move a panel from a menu, keeping the records that follow a panel with it.
+    ///
+    /// The drag and command paths call `sync_terminal_dock`; the two menus (a panel icon's
+    /// "Move to ... Dock" and the right dock's `+` chooser) did not, so a terminal moved
+    /// that way still claimed its old dock in `DockSet` — exactly the stale record that
+    /// `strip_in_dock` renders as an empty group.
+    pub(crate) fn move_panel_to_dock(
+        &self,
+        kind: PanelKind,
+        position: &crate::panel::position::PanelPosition,
+    ) {
+        self.panel.move_panel_to_position(kind, position);
+        if kind == PanelKind::Terminal {
+            if position.dock() != Dock::Stage {
+                self.panel.terminal_in_stage.set(false);
+            }
+            self.sync_terminal_dock();
+        }
+    }
+
     pub(crate) fn sync_terminal_dock(&self) {
         let dock = self.panel.terminal_dock();
         let live = self.active_terminal().surface_ids();
