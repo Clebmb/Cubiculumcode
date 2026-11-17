@@ -2388,9 +2388,7 @@ impl WindowTabData {
                 self.panel.editor_in_right.set(false);
             }
             MoveTerminalStage => {
-                self.panel.terminal_in_stage.set(true);
-                self.common.focus.set(Focus::Panel(PanelKind::Terminal));
-                self.sync_terminal_dock();
+                self.move_terminal_to_stage();
             }
             MoveTerminalRight => {
                 self.panel.terminal_in_stage.set(false);
@@ -4152,6 +4150,19 @@ impl WindowTabData {
     /// "Move to ... Dock" and the right dock's `+` chooser) did not, so a terminal moved
     /// that way still claimed its old dock in `DockSet` — exactly the stale record that
     /// `strip_in_dock` renders as an empty group.
+    /// Put the terminal group under the editor in the stage.
+    ///
+    /// The palette command and the stage's drop zone both come through here, so focus, the
+    /// workspace's dock record and the saved layout stay in step. Style-only: the terminal
+    /// views are mounted once in the workbench layer and follow the stage placeholder, so
+    /// moving them does not touch a shell.
+    pub(crate) fn move_terminal_to_stage(&self) {
+        self.panel.terminal_in_stage.set(true);
+        self.common.focus.set(Focus::Panel(PanelKind::Terminal));
+        self.sync_terminal_dock();
+        self.capture_active_layout();
+    }
+
     pub(crate) fn move_panel_to_dock(
         &self,
         kind: PanelKind,

@@ -209,6 +209,68 @@ impl PanelBuilder {
     }
 }
 
+/// The stage as a drop target for the terminal panel (roadmap 4.3).
+///
+/// Until now the stage could only be reached from the palette's `Move Terminal to Stage`;
+/// dragging the terminal tab or its panel icon there did nothing, because the three panel
+/// containers are the only drop zones. Nothing but a terminal panel is taken here, and any
+/// other drag continues to the layers below, so clicking in the stage and dropping a file
+/// on a terminal behave exactly as before. The result is the same as the palette command —
+/// the group goes below the editor, and the shells keep running.
+pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
+    let dragging = window_tab_data.common.dragging;
+    let config = window_tab_data.common.config;
+    let dragging_over = create_rw_signal(false);
+    let is_dragging_terminal = move || {
+        dragging
+            .with(|dragging| {
+                matches!(
+                    dragging,
+                    Some(DragContent::Panel(PanelKind::Terminal))
+                )
+            })
+    };
+
+    empty()
+        .on_event(EventListener::DragEnter, move |_| {
+            if is_dragging_terminal() {
+                dragging_over.set(true);
+                EventPropagation::Stop
+            } else {
+                EventPropagation::Continue
+            }
+        })
+        .on_event(EventListener::DragLeave, move |_| {
+            if is_dragging_terminal() {
+                dragging_over.set(false);
+                EventPropagation::Stop
+            } else {
+                EventPropagation::Continue
+            }
+        })
+        .on_event(EventListener::Drop, move |_| {
+            if !is_dragging_terminal() {
+                return EventPropagation::Continue;
+            }
+            dragging_over.set(false);
+            tracing::debug!("panel-drag: Drop stage");
+            window_tab_data.move_terminal_to_stage();
+            EventPropagation::Stop
+        })
+        .style(move |s| {
+            s.absolute()
+                .size_pct(100.0, 100.0)
+                .apply_if(dragging_over.get(), |s| {
+                    s.background(
+                        config
+                            .get()
+                            .color(LapceColor::EDITOR_DRAG_DROP_BACKGROUND),
+                    )
+                })
+        })
+        .debug_name("Stage Drop Zone")
+}
+
 pub fn panel_container_view(
     window_tab_data: Rc<WindowTabData>,
     position: PanelContainerPosition,

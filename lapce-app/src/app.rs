@@ -98,7 +98,10 @@ use crate::{
         PaletteStatus,
         item::{PaletteItem, PaletteItemContent},
     },
-    panel::{position::PanelContainerPosition, view::panel_container_view},
+    panel::{
+        position::PanelContainerPosition,
+        view::{panel_container_view, stage_drop_zone},
+    },
     plugin::{PluginData, plugin_info_view},
     settings::{settings_view, theme_color_settings_view},
     status::status,
@@ -2684,6 +2687,8 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
                     })
             }),
             empty().style(move |s| s.width_pct(100.0).height(bottom_height() as f32)),
+            // Last, so a terminal dragged onto the stage lands here instead of nowhere.
+            stage_drop_zone(window_tab_data).into_any(),
         ))
         .style(|s| s.flex_col().flex_grow(1.0f32).min_width(0.0))
     };
