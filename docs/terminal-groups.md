@@ -72,6 +72,12 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    Still open: docks other than the stage (right and rail have no placeholder of their
    own), and the panel-order special case that keeps a second group out of another
    container.
+   Reachability (2026-11-17): with only whole-group moves in place, no user path parks a
+   tab in the stage strip while the panel sits in another dock — `sync_terminal_dock`
+   either moves every tab into the panel's dock or (panel in the stage) puts them all in
+   the stage, and a saved `stage` record is only written in that same state. So the stage
+   layer cannot show a second group yet; it needs step 3's per-tab moves, which need the
+   mount-once crossing below.
 3. **Drag payload.** Add `DragContent::Surface(SurfaceId)` so a terminal tab drags as
    itself; drop targets call `DockSet::move_surface`. Keep `DragContent::Panel` for
    panel icons. Remove the sole-tab guard from `d45cc486`.
