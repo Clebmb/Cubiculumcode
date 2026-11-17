@@ -128,22 +128,22 @@ xx-cargo build \
   --profile release-lto \
   --no-default-features
 
-xx-verify "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/pentacode
+xx-verify "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/cubiculumcode
 
 mkdir -p /target
-mv -v "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/pentacode /target/
+mv -v "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/cubiculumcode /target/
 
-cargo pkgid | cut -d'#' -f2 | cut -d'@' -f2 | cut -d':' -f2 | tee /target/pentacode.version
+cargo pkgid | cut -d'#' -f2 | cut -d'@' -f2 | cut -d':' -f2 | tee /target/cubiculumcode.version
 EOF
 
 FROM build-base AS dev
 COPY . ./dev
 
 FROM scratch AS binary
-COPY --from=build /target/pentacode .
+COPY --from=build /target/cubiculumcode .
 
 FROM scratch AS cross-binary
-COPY --from=build /target/pentacode .
+COPY --from=build /target/cubiculumcode .
 
 FROM build AS package-prepare
 WORKDIR /output
@@ -157,27 +157,27 @@ export _PACKAGE_ARCHITECTURE=$(xx-info debian-arch)
 mkdir -v -p ${PACKAGE_NAME}/{etc,usr/{bin,share/{applications,metainfo,pixmaps}},debian}
 cd ${PACKAGE_NAME}
 
-cp '/source/extra/linux/dev.pentacode.pentacode.desktop' './usr/share/applications/dev.pentacode.pentacode.desktop'
-cp '/source/extra/linux/dev.pentacode.pentacode.metainfo.xml' './usr/share/metainfo/dev.pentacode.pentacode.metainfo.xml'
-cp '/source/extra/images/logo.png' './usr/share/pixmaps/dev.pentacode.pentacode.png'
+cp '/source/extra/linux/dev.cubiculumcode.cubiculumcode.desktop' './usr/share/applications/dev.cubiculumcode.cubiculumcode.desktop'
+cp '/source/extra/linux/dev.cubiculumcode.cubiculumcode.metainfo.xml' './usr/share/metainfo/dev.cubiculumcode.cubiculumcode.metainfo.xml'
+cp '/source/extra/images/logo.png' './usr/share/pixmaps/dev.cubiculumcode.cubiculumcode.png'
 
-mv '/target/pentacode' './usr/bin/'
+mv '/target/cubiculumcode' './usr/bin/'
 
-if [[ "${PACKAGE_NAME}" == "pentacode" ]]; then
-  conflicts="pentacode-nightly"
+if [[ "${PACKAGE_NAME}" == "cubiculumcode" ]]; then
+  conflicts="cubiculumcode-nightly"
 else
-  conflicts="pentacode"
+  conflicts="cubiculumcode"
 fi
 
 case "${RELEASE_TAG_NAME}" in
   nightly-*)
-    version=$(cat /target/pentacode.version)
+    version=$(cat /target/cubiculumcode.version)
     commit=$(echo "${RELEASE_TAG_NAME}" | cut -d'-' -f2)
     # date=$(date +%Y%m%d%H%M)
     RELEASE_TAG_NAME="${version}+${commit}"
   ;;
   debug|nightly)
-    version=$(cat /target/pentacode.version)
+    version=$(cat /target/cubiculumcode.version)
     date=$(date +%Y%m%d%H%M)
     RELEASE_TAG_NAME="${version}+${date}"
   ;;
@@ -196,7 +196,7 @@ cat <<- EOL > debian/control
 	Source: https://lapce.dev
 EOL
 
-depends=$(dpkg-shlibdeps -O -e usr/bin/pentacode)
+depends=$(dpkg-shlibdeps -O -e usr/bin/cubiculumcode)
 depends=$(echo "${depends}" | sed 's/shlibs:Depends=//')
 echo "Depends: ${depends}" >> debian/control
 mv debian DEBIAN

@@ -1,7 +1,7 @@
 #:schema ../extra/schemas/icon-theme.json
 
 [icon-theme]
-name = "Pentacode Codicons"
+name = "Cubiculumcode Codicons"
 
 [icon-theme.ui]
 "projects" = "projects.svg"

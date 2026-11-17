@@ -1,7 +1,7 @@
 #:schema ../extra/schemas/color-theme.json
 
 [color-theme]
-name = "Pentacode Dark"
+name = "Cubiculumcode Dark"
 
 [ui]
 font-family = ""

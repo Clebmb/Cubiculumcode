@@ -57,9 +57,9 @@ jobs:
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: pentacode-${{ matrix.os }}
+          name: cubiculumcode-${{ matrix.os }}
           path: |
-            target/ci/pentacode*
+            target/ci/cubiculumcode*
           retention-days: 1
 
       - name: Build as portable

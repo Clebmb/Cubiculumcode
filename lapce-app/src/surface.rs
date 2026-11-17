@@ -1,7 +1,7 @@
 //! Surfaces: the single vocabulary for "a thing a tab can show".
 //!
 //! Lapce keeps editor tabs (`EditorTabChild`) and terminal tabs (`TerminalTabData`)
-//! in two unrelated systems. Pentacode needs one: a file tab opened in the right
+//! in two unrelated systems. Cubiculumcode needs one: a file tab opened in the right
 //! dock must be draggable to the stage, and a terminal must be able to live in any
 //! of the four docks.
 //!

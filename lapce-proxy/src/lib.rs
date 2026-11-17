@@ -35,7 +35,7 @@ use lapce_rpc::{
 use tracing::error;
 
 #[derive(Parser)]
-#[clap(name = "Pentacode-proxy")]
+#[clap(name = "Cubiculumcode-proxy")]
 #[clap(version = meta::VERSION)]
 struct Cli {
     #[clap(short, long, action, hide = true)]

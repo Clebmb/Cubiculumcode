@@ -1,20 +1,20 @@
 <p align="center">
-  <img src="extra/images/banner.svg" alt="Pentacode" width="720">
+  <img src="extra/images/banner.svg" alt="Cubiculumcode" width="720">
 </p>
 
 <h4 align="center">Agent-first, terminal-first code editor</h4>
 
-Pentacode is written in Rust with a UI in [Floem](https://github.com/lapce/floem), uses
+Cubiculumcode is written in Rust with a UI in [Floem](https://github.com/lapce/floem), uses
 [Rope Science](https://xi-editor.io/docs/rope_science_00.html) for text, and renders through
 [wgpu](https://github.com/gfx-rs/wgpu).
 
 The editor is one tab among several. The primary surface is a terminal, because that is where
-coding agents such as `claude`, `codex` and `freebuff` run. Pentacode does not ship an agent; it aims
+coding agents such as `claude`, `codex` and `freebuff` run. Cubiculumcode does not ship an agent; it aims
 to be the best place to run several of them at once.
 
 ## Status
 
-Pentacode is in active development. The workspace, docking and multi-project features in the roadmap
+Cubiculumcode is in active development. The workspace, docking and multi-project features in the roadmap
 are not implemented yet; today this is the editor with the new identity, theme and configuration
 layout.
 
@@ -32,5 +32,5 @@ See the [build guide](docs/building-from-source.md).
 
 ## License
 
-Apache License 2.0. Pentacode is derived from Lapce, Copyright the Lapce contributors; see
+Apache License 2.0. Cubiculumcode is derived from Lapce, Copyright the Lapce contributors; see
 [`LICENSE`](LICENSE).

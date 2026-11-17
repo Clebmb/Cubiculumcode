@@ -7,7 +7,7 @@ variable "XX_VERSION" {
 }
 
 variable "PACKAGE_NAME" {
-  default = RELEASE_TAG_NAME == "nightly" ? "pentacode-nightly" : "pentacode"
+  default = RELEASE_TAG_NAME == "nightly" ? "cubiculumcode-nightly" : "cubiculumcode"
 }
 
 variable "RELEASE_TAG_NAME" {}
@@ -239,6 +239,6 @@ target "cross-alpine" {
 target "alpine-dev" {
   inherits = ["alpine-3-20"]
   target   = "dev"
-  tags     = ["pentacode/pentacode:dev"]
+  tags     = ["cubiculumcode/cubiculumcode:dev"]
   output   = ["type=docker"]
 }

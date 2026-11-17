@@ -7,9 +7,9 @@ assignees: ''
 
 ---
 
-## Pentacode Version
+## Cubiculumcode Version
 
-The Pentacode version you are using, which can be found in "About Pentacode" at the top right settings icon. 
+The Cubiculumcode version you are using, which can be found in "About Cubiculumcode" at the top right settings icon. 
 
 ## System information
 

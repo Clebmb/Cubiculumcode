@@ -5,15 +5,29 @@ use directories::{BaseDirs, ProjectDirs};
 
 use crate::meta::NAME;
 
-/// Application name used before the rename to Pentacode. Anything found in the
-/// legacy location is copied into the new one on first launch, so settings,
-/// keymaps, themes and the workspace database survive the rebrand.
-const LEGACY_NAME: &str = "Lapce";
+/// Product names this directory tree has used before, newest first.
+///
+/// Anything found under one of them is copied into the current location on first launch,
+/// so settings, keymaps, themes, the workspace database and the terminal layout survive a
+/// rebrand. The legacy trees are deliberately left in place: an older build keeps
+/// working, and a copy that fails can be retried on the next launch.
+const LEGACY_PRODUCTS: [&str; 2] = ["Pentacode", "Lapce"];
 
 static LEGACY_MIGRATION: Once = Once::new();
 
-fn legacy_name() -> String {
-    NAME.replacen("Pentacode", LEGACY_NAME, 1)
+/// The build channel suffix in `NAME` is the same for every product name, so a legacy
+/// name is the current one with its product part replaced
+/// (`Cubiculumcode-Debug` → `Pentacode-Debug`).
+fn legacy_name(product: &str) -> String {
+    NAME.replacen("Cubiculumcode", product, 1)
+}
+
+/// The directory set a previous product name used.
+///
+/// The organization id has always been the lowercased product name, so the qualifier
+/// follows it (`dev.pentacode`, `dev.lapce`).
+fn legacy_project_dirs(product: &str) -> Option<ProjectDirs> {
+    ProjectDirs::from("dev", &product.to_lowercase(), &legacy_name(product))
 }
 
 fn copy_dir_all(src: &Path, dst: &Path) {
@@ -46,13 +60,33 @@ fn copy_dir_all(src: &Path, dst: &Path) {
 /// Copy a directory tree over from the pre-rename location when the new one
 /// doesn't exist yet. The legacy tree is left in place so an older install keeps
 /// working and a failed migration can be retried.
-fn migrate_legacy_dir(old: &Path, new: &Path) {
+fn migrate_legacy_dir(old: &Path, new: &Path) -> bool {
     if new.exists() || !old.exists() {
-        return;
+        return false;
     }
 
     copy_dir_all(old, new);
-    tracing::info!("Migrated legacy Lapce data from {old:?} to {new:?}");
+    tracing::info!("Migrated legacy data from {old:?} to {new:?}");
+    true
+}
+
+/// Copy the newest legacy tree that has anything into the current location.
+///
+/// The first product name with data wins and the rest are skipped: copying Lapce's
+/// settings over the ones a user already replaced in Pentacode would resurrect the older
+/// configuration.
+fn migrate_from_legacy(dirs: &ProjectDirs) {
+    for product in LEGACY_PRODUCTS {
+        let Some(old) = legacy_project_dirs(product) else {
+            continue;
+        };
+        let mut copied = migrate_legacy_dir(old.config_dir(), dirs.config_dir());
+        copied |= migrate_legacy_dir(old.data_dir(), dirs.data_dir());
+        copied |= migrate_legacy_dir(old.data_local_dir(), dirs.data_local_dir());
+        if copied {
+            return;
+        }
+    }
 }
 
 pub struct Directory {}
@@ -64,33 +98,24 @@ impl Directory {
 
     #[cfg(not(feature = "portable"))]
     fn project_dirs() -> Option<ProjectDirs> {
-        let dirs = ProjectDirs::from("dev", "pentacode", NAME)?;
+        let dirs = ProjectDirs::from("dev", "cubiculumcode", NAME)?;
 
-        LEGACY_MIGRATION.call_once(|| {
-            let legacy = legacy_name();
-            if legacy == NAME {
-                return;
-            }
-            let Some(old) = ProjectDirs::from("dev", "lapce", &legacy) else {
-                return;
-            };
-
-            migrate_legacy_dir(old.config_dir(), dirs.config_dir());
-            migrate_legacy_dir(old.data_dir(), dirs.data_dir());
-            migrate_legacy_dir(old.data_local_dir(), dirs.data_local_dir());
-        });
+        LEGACY_MIGRATION.call_once(|| migrate_from_legacy(&dirs));
 
         Some(dirs)
     }
 
-    /// Return path adjacent to pentacode executable when built as portable
+    /// Return path adjacent to cubiculumcode executable when built as portable
     #[cfg(feature = "portable")]
     fn project_dirs() -> Option<ProjectDirs> {
         if let Ok(current_exe) = std::env::current_exe() {
             if let Some(parent) = current_exe.parent() {
-                let legacy = parent.join("lapce-data");
-                let dir = parent.join("pentacode-data");
-                migrate_legacy_dir(&legacy, &dir);
+                let dir = parent.join("cubiculumcode-data");
+                for legacy in ["pentacode-data", "lapce-data"] {
+                    if migrate_legacy_dir(&parent.join(legacy), &dir) {
+                        break;
+                    }
+                }
                 return ProjectDirs::from_path(dir);
             }
             unreachable!("Couldn't obtain current process parent path");
@@ -258,5 +283,20 @@ impl Directory {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NAME, legacy_name};
+
+    #[test]
+    fn legacy_names_keep_the_build_channel() {
+        // Only the product part of `NAME` changes between rebrands, so a legacy
+        // directory is the current name with that part swapped and the channel kept.
+        let channel = NAME.rsplit_once('-').map_or("", |(_, channel)| channel);
+        assert_eq!(legacy_name("Pentacode"), format!("Pentacode-{channel}"));
+        assert_eq!(legacy_name("Lapce"), format!("Lapce-{channel}"));
+        assert_ne!(legacy_name("Lapce"), NAME);
     }
 }

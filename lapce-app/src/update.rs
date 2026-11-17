@@ -19,7 +19,7 @@ pub struct ReleaseAsset {
     pub browser_download_url: String,
 }
 
-/// The update feed is disabled until Pentacode has its own release channel:
+/// The update feed is disabled until Cubiculumcode has its own release channel:
 /// the previous implementation queried the upstream Lapce repository and would
 /// have installed a different product over this one.
 const UPDATE_CHANNEL: Option<&str> = None;
@@ -39,7 +39,7 @@ pub fn get_latest_release() -> Result<ReleaseInfo> {
         _ => "https://api.github.com/repos/lapce/lapce/releases/latest",
     };
 
-    let resp = lapce_proxy::get_url(url, Some("Pentacode"))?;
+    let resp = lapce_proxy::get_url(url, Some("Cubiculumcode"))?;
     if !resp.status().is_success() {
         return Err(anyhow!("get release info failed {}", resp.text()?));
     }
@@ -62,21 +62,21 @@ pub fn get_latest_release() -> Result<ReleaseInfo> {
 }
 
 /// The release asset for this target. Keep these names in sync with
-/// `.github/workflows/release.yml`; the Linux archives use the Pentacode prefix.
+/// `.github/workflows/release.yml`; the Linux archives use the Cubiculumcode prefix.
 fn release_asset_name(
     os: &str,
     arch: &str,
     portable: bool,
 ) -> Result<&'static str> {
     match os {
-        "macos" => Ok("Pentacode-macos.dmg"),
+        "macos" => Ok("Cubiculumcode-macos.dmg"),
         "linux" => match arch {
-            "aarch64" => Ok("pentacode-linux-arm64.tar.gz"),
-            "x86_64" => Ok("pentacode-linux-amd64.tar.gz"),
+            "aarch64" => Ok("cubiculumcode-linux-arm64.tar.gz"),
+            "x86_64" => Ok("cubiculumcode-linux-amd64.tar.gz"),
             _ => Err(anyhow!("arch not supported")),
         },
-        "windows" if portable => Ok("Pentacode-windows-portable.zip"),
-        "windows" => Ok("Pentacode-windows.msi"),
+        "windows" if portable => Ok("Cubiculumcode-windows-portable.zip"),
+        "windows" => Ok("Cubiculumcode-windows.msi"),
         _ => Err(anyhow!("os not supported")),
     }
 }
@@ -115,9 +115,9 @@ pub fn extract(src: &Path, process_path: &Path) -> Result<PathBuf> {
     } else {
         dest
     };
-    std::fs::remove_dir_all(dest.join("Pentacode.app"))?;
+    std::fs::remove_dir_all(dest.join("Cubiculumcode.app"))?;
     fs_extra::copy_items(
-        &[info.mount_point.join("Pentacode.app")],
+        &[info.mount_point.join("Cubiculumcode.app")],
         dest,
         &fs_extra::dir::CopyOptions {
             overwrite: true,
@@ -128,7 +128,7 @@ pub fn extract(src: &Path, process_path: &Path) -> Result<PathBuf> {
             depth: 0,
         },
     )?;
-    Ok(dest.join("Pentacode.app"))
+    Ok(dest.join("Cubiculumcode.app"))
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
@@ -139,7 +139,7 @@ pub fn extract(src: &Path, process_path: &Path) -> Result<PathBuf> {
     let parent = src.parent().ok_or_else(|| anyhow::anyhow!("no parent"))?;
     archive.unpack(parent)?;
     std::fs::remove_file(process_path)?;
-    std::fs::copy(parent.join("Pentacode").join("pentacode"), process_path)?;
+    std::fs::copy(parent.join("Cubiculumcode").join("cubiculumcode"), process_path)?;
     Ok(process_path.to_path_buf())
 }
 
@@ -159,8 +159,8 @@ pub fn extract(src: &Path, process_path: &Path) -> Result<PathBuf> {
 
     // TODO(dbuga): instead of replacing the exe, run the msi installer for non-portable
     // TODO(dbuga): there's a very slight chance the user might end up with a backup file without a working .exe
-    std::fs::rename(process_path, dst_parent.join("pentacode.exe.bak"))?;
-    std::fs::copy(parent.join("pentacode.exe"), process_path)?;
+    std::fs::rename(process_path, dst_parent.join("cubiculumcode.exe.bak"))?;
+    std::fs::copy(parent.join("cubiculumcode.exe"), process_path)?;
 
     Ok(process_path.to_path_buf())
 }
@@ -237,7 +237,7 @@ pub fn cleanup() {
     // Clean up backup exe after an update
     if let Ok(process_path) = std::env::current_exe() {
         if let Some(dst_parent) = process_path.parent() {
-            if let Err(err) = std::fs::remove_file(dst_parent.join("pentacode.exe.bak"))
+            if let Err(err) = std::fs::remove_file(dst_parent.join("cubiculumcode.exe.bak"))
             {
                 tracing::error!("{:?}", err);
             }
@@ -261,23 +261,23 @@ mod tests {
     fn updater_assets_match_release_workflow_names() {
         assert_eq!(
             release_asset_name("linux", "x86_64", false).unwrap(),
-            "pentacode-linux-amd64.tar.gz"
+            "cubiculumcode-linux-amd64.tar.gz"
         );
         assert_eq!(
             release_asset_name("linux", "aarch64", false).unwrap(),
-            "pentacode-linux-arm64.tar.gz"
+            "cubiculumcode-linux-arm64.tar.gz"
         );
         assert_eq!(
             release_asset_name("macos", "aarch64", false).unwrap(),
-            "Pentacode-macos.dmg"
+            "Cubiculumcode-macos.dmg"
         );
         assert_eq!(
             release_asset_name("windows", "x86_64", false).unwrap(),
-            "Pentacode-windows.msi"
+            "Cubiculumcode-windows.msi"
         );
         assert_eq!(
             release_asset_name("windows", "x86_64", true).unwrap(),
-            "Pentacode-windows-portable.zip"
+            "Cubiculumcode-windows-portable.zip"
         );
         assert!(release_asset_name("linux", "sparc", false).is_err());
     }

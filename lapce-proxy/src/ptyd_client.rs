@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn missing_or_stale_info_means_no_daemon() {
-        let dir = std::env::temp_dir().join("pentacode-ptyd-test-missing");
+        let dir = std::env::temp_dir().join("cubiculumcode-ptyd-test-missing");
         fs::create_dir_all(&dir).unwrap();
         assert!(DaemonClient::connect(&dir.join("nope.json")).is_none());
         let stale = dir.join("stale.json");
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn client_spawns_and_streams_live_output() {
-        let dir = std::env::temp_dir().join("pentacode-ptyd-test-live");
+        let dir = std::env::temp_dir().join("cubiculumcode-ptyd-test-live");
         fs::create_dir_all(&dir).unwrap();
         let info = start(&dir);
         let mut client = DaemonClient::connect(&info).expect("daemon reachable");

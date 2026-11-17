@@ -3,7 +3,7 @@
 //! A shell whose profile carries a `session_key` lives in the daemon under that key.
 //! `open` reattaches when the daemon still holds the key and spawns otherwise; output
 //! and exits are forwarded to the app exactly like output from a local PTY. The hub is
-//! opt-in (`PENTACODE_PTYD=1`) and `connect_or_start` returns `None` when the daemon
+//! opt-in (`CUBICULUMCODE_PTYD=1`) and `connect_or_start` returns `None` when the daemon
 //! cannot be reached, in which case the proxy owns PTYs itself as before.
 
 use std::{
@@ -45,9 +45,9 @@ pub enum Mode {
     Keep,
 }
 
-/// `PENTACODE_PTYD`: `0` off, `keep` keep shells on quit, anything else (or unset) the default.
+/// `CUBICULUMCODE_PTYD`: `0` off, `keep` keep shells on quit, anything else (or unset) the default.
 pub fn mode() -> Mode {
-    match std::env::var("PENTACODE_PTYD").as_deref() {
+    match std::env::var("CUBICULUMCODE_PTYD").as_deref() {
         Ok("0") => Mode::Off,
         Ok("keep") | Ok("1") => Mode::Keep,
         _ => Mode::CloseOnQuit,
@@ -59,7 +59,7 @@ pub fn enabled() -> bool {
 }
 
 impl DaemonHub {
-    /// Connect to the daemon, starting `pentacode-ptyd` next to this executable if needed.
+    /// Connect to the daemon, starting `cubiculumcode-ptyd` next to this executable if needed.
     pub fn connect_or_start(
         info_file: &Path,
         core_rpc: CoreRpcHandler,
@@ -231,9 +231,9 @@ impl DaemonHub {
 fn daemon_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let name = if cfg!(windows) {
-        "pentacode-ptyd.exe"
+        "cubiculumcode-ptyd.exe"
     } else {
-        "pentacode-ptyd"
+        "cubiculumcode-ptyd"
     };
     let path = exe.with_file_name(name);
     path.exists().then_some(path)

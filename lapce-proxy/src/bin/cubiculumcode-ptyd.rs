@@ -1,4 +1,4 @@
-//! Terminal daemon entry point: `pentacode-ptyd <info-file>`.
+//! Terminal daemon entry point: `cubiculumcode-ptyd <info-file>`.
 //!
 //! Binds a loopback port, writes `{"port":..,"token":..}` to `<info-file>` (replacing
 //! any stale one) and serves until killed. See `docs/daemon.md`.
@@ -23,7 +23,7 @@ fn random_token() -> String {
 
 fn main() {
     let Some(info_file) = std::env::args_os().nth(1).map(PathBuf::from) else {
-        eprintln!("usage: pentacode-ptyd <info-file>");
+        eprintln!("usage: cubiculumcode-ptyd <info-file>");
         std::process::exit(2);
     };
     let listener = match TcpListener::bind("127.0.0.1:0") {

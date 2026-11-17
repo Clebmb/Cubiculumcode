@@ -54,7 +54,7 @@ fn spawn_notification(title: &str, body: &str) -> std::io::Result<std::process::
         Command::new("notify-send")
             .args([
                 "-a",
-                "dev.pentacode.pentacode",
+                "dev.cubiculumcode.cubiculumcode",
                 "-c",
                 "terminal",
                 title,

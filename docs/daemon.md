@@ -17,7 +17,7 @@ the true scrollback and alternate-screen state.
 
 ## Design
 
-1. **Split the PTY owner from the proxy.** A new `pentacode-ptyd` binary owns the PTYs. It keeps a raw
+1. **Split the PTY owner from the proxy.** A new `cubiculumcode-ptyd` binary owns the PTYs. It keeps a raw
    output ring buffer per terminal (for example 1 MiB) instead of a parsed grid: on
    attach it replays those bytes and the app's existing parser (`terminal/raw.rs`)
    rebuilds colours, prompt marks and alternate-screen state. This is far smaller than

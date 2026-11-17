@@ -2,19 +2,19 @@
 Version=1.0
 Type=Application
 
-Name=Pentacode
+Name=Cubiculumcode
 Comment=Lightning-fast and powerful code editor written in Rust
 Categories=Development;IDE;
 GenericName=Code Editor
-StartupWMClass=pentacode
+StartupWMClass=cubiculumcode
 
-Icon=dev.pentacode.pentacode
-Exec=pentacode %F
+Icon=dev.cubiculumcode.cubiculumcode
+Exec=cubiculumcode %F
 Terminal=false
 MimeType=text/plain;inode/directory;
 Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=pentacode --new %F
-Icon=dev.pentacode.pentacode
+Exec=cubiculumcode --new %F
+Icon=dev.cubiculumcode.cubiculumcode

@@ -59,7 +59,7 @@ pub struct Dispatcher {
     catalog_rpc: PluginCatalogRpcHandler,
     buffers: HashMap<PathBuf, Buffer>,
     terminals: HashMap<TermId, TerminalSender>,
-    /// Terminal daemon, when `PENTACODE_PTYD=1` and it could be reached.
+    /// Terminal daemon, when `CUBICULUMCODE_PTYD=1` and it could be reached.
     ptyd: Option<std::sync::Arc<crate::ptyd_hub::DaemonHub>>,
     ptyd_tried: bool,
     file_watcher: FileWatcher,

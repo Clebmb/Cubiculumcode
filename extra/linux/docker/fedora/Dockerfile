@@ -120,7 +120,7 @@ esac
 export DISTRO_ID="$(echo $ID | tr - _)"
 export DISTRO_VERSION="$(echo $VERSION_ID | tr - _)"
 
-cat > pentacode.spec <<EOL
+cat > cubiculumcode.spec <<EOL
 Name:     ${PACKAGE_NAME}
 Version:  ${RELEASE_TAG_NAME}
 Release:  1.${DISTRO_ID}${DISTRO_VERSION}
@@ -130,7 +130,7 @@ URL:      https://github.com/lapce/lapce
 Packager: Jakub Panek
 
 %description
-Pentacode is written in pure Rust with a UI in Floem (which is also written in Rust).
+Cubiculumcode is written in pure Rust with a UI in Floem (which is also written in Rust).
 It is designed with Rope Science from the Xi-Editor which makes for lightning-fast computation, and leverages OpenGL for rendering.
 
 %build
@@ -140,29 +140,29 @@ export RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=/usr/bin/ld.lld"
 export PKG_CONFIG="$(xx-clang --print-prog-name=pkg-config)"
 rustup target add "$(xx-cargo --print-target-triple)"
 export RELEASE_TAG_NAME="${RELEASE_TAG_NAME}"
-xx-cargo build --profile release-lto --bin pentacode --frozen
-xx-verify "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/pentacode
+xx-cargo build --profile release-lto --bin cubiculumcode --frozen
+xx-verify "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/cubiculumcode
 
 %install
-install -Dm755 "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/pentacode %{buildroot}%{_bindir}/pentacode
-install -Dm644 extra/linux/dev.pentacode.pentacode.desktop %{buildroot}/usr/share/applications/dev.pentacode.pentacode.desktop
-install -Dm644 extra/linux/dev.pentacode.pentacode.metainfo.xml %{buildroot}/usr/share/metainfo/dev.pentacode.pentacode.metainfo.xml
-install -Dm644 extra/images/logo.png %{buildroot}/usr/share/pixmaps/dev.pentacode.pentacode.png
+install -Dm755 "${CARGO_TARGET_DIR}"/"$(xx-cargo --print-target-triple)"/release-lto/cubiculumcode %{buildroot}%{_bindir}/cubiculumcode
+install -Dm644 extra/linux/dev.cubiculumcode.cubiculumcode.desktop %{buildroot}/usr/share/applications/dev.cubiculumcode.cubiculumcode.desktop
+install -Dm644 extra/linux/dev.cubiculumcode.cubiculumcode.metainfo.xml %{buildroot}/usr/share/metainfo/dev.cubiculumcode.cubiculumcode.metainfo.xml
+install -Dm644 extra/images/logo.png %{buildroot}/usr/share/pixmaps/dev.cubiculumcode.cubiculumcode.png
 
 %files
 %license LICENSE*
 %doc *.md
-%{_bindir}/pentacode
-/usr/share/applications/dev.pentacode.pentacode.desktop
-/usr/share/metainfo/dev.pentacode.pentacode.metainfo.xml
-/usr/share/pixmaps/dev.pentacode.pentacode.png
+%{_bindir}/cubiculumcode
+/usr/share/applications/dev.cubiculumcode.cubiculumcode.desktop
+/usr/share/metainfo/dev.cubiculumcode.cubiculumcode.metainfo.xml
+/usr/share/pixmaps/dev.cubiculumcode.cubiculumcode.png
 
 %changelog
 * Thu Apr 25 2024 Jakub Panek
 - See GitHub for full changelog
 EOL
 
-/usr/bin/rpmbuild --build-in-place --noclean --noprep -bb --rmspec pentacode.spec --verbose -D 'debug_package %{nil}'
+/usr/bin/rpmbuild --build-in-place --noclean --noprep -bb --rmspec cubiculumcode.spec --verbose -D 'debug_package %{nil}'
 ls -lahR $HOME/rpmbuild
 EOF
 
@@ -178,10 +178,10 @@ FROM build-base AS dev
 COPY . ./dev
 
 FROM scratch AS binary
-COPY --from=build /output/pentacode .
+COPY --from=build /output/cubiculumcode .
 
 FROM scratch AS cross-binary
-COPY --from=build /output/pentacode .
+COPY --from=build /output/cubiculumcode .
 
 FROM scratch AS package
 COPY --from=build /output/*.rpm .

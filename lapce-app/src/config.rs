@@ -128,6 +128,19 @@ pub struct LapceConfig {
     wrap_style_list: im::Vector<String>,
 }
 
+/// Map a color or icon theme name written into `config.toml` by a previous product
+/// name onto the name the theme ships with now. The theme files were renamed with the
+/// product, so without this an older config would fall back to the default theme and
+/// quietly lose the user's choice. Any other name is returned unchanged.
+fn renamed_theme_name(name: &str) -> &str {
+    match name.to_lowercase().as_str() {
+        "pentacode dark" => "Cubiculumcode Dark",
+        "pentacode light" => "Cubiculumcode Light",
+        "pentacode codicons" => "Cubiculumcode Codicons",
+        _ => name,
+    }
+}
+
 impl LapceConfig {
     pub fn load(
         workspace: &LapceWorkspace,
@@ -261,29 +274,28 @@ impl LapceConfig {
     fn resolve_theme(&mut self, workspace: &LapceWorkspace) {
         let default_lapce_config = DEFAULT_LAPCE_CONFIG.clone();
 
-        let color_theme_config = self
+        let color_theme = self
             .available_color_themes
-            .get(&self.core.color_theme.to_lowercase())
+            .get(&renamed_theme_name(&self.core.color_theme).to_lowercase())
             .map(|(_, config)| config)
             .unwrap_or(&DEFAULT_DARK_THEME_CONFIG);
+        let color_theme = color_theme.clone();
 
+        let icon_theme_name = renamed_theme_name(&self.core.icon_theme).to_lowercase();
         let icon_theme_config = self
             .available_icon_themes
-            .get(&self.core.icon_theme.to_lowercase())
+            .get(&icon_theme_name)
             .map(|(_, config, _)| config)
             .unwrap_or(&DEFAULT_ICON_THEME_CONFIG);
+        let icon_theme_config = icon_theme_config.clone();
 
         let icon_theme_path = self
             .available_icon_themes
-            .get(&self.core.icon_theme.to_lowercase())
+            .get(&icon_theme_name)
             .map(|(_, _, path)| path);
 
-        if let Ok(new) = Self::merge_config(
-            workspace,
-            Some(color_theme_config.clone()),
-            Some(icon_theme_config.clone()),
-        )
-        .try_deserialize::<LapceConfig>()
+        if let Ok(new) = Self::merge_config(workspace, Some(color_theme), Some(icon_theme_config))
+            .try_deserialize::<LapceConfig>()
         {
             self.core = new.core;
             self.ui = new.ui;
@@ -297,6 +309,12 @@ impl LapceConfig {
                 self.icon_theme.path = icon_theme_path.clone().unwrap_or_default();
             }
             self.plugins = new.plugins;
+            // A workspace override carries the old name too; rewrite it in memory so the
+            // picker shows the active theme and the next save writes the current name.
+            let color_theme = renamed_theme_name(&self.core.color_theme).to_string();
+            let icon_theme = renamed_theme_name(&self.core.icon_theme).to_string();
+            self.core.color_theme = color_theme;
+            self.core.icon_theme = icon_theme;
         }
         self.resolve_colors(Some(&default_lapce_config));
         self.update_id();
@@ -1016,5 +1034,26 @@ impl LapceConfig {
         std::fs::write(path, main_table.to_string().as_bytes()).ok()?;
 
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renamed_theme_name;
+
+    #[test]
+    fn legacy_theme_names_follow_the_rename() {
+        // A config.toml written before the rename must still select the same theme
+        // instead of falling back to the default.
+        assert_eq!(renamed_theme_name("Pentacode Dark"), "Cubiculumcode Dark");
+        assert_eq!(
+            renamed_theme_name("pentacode codicons"),
+            "Cubiculumcode Codicons"
+        );
+        assert_eq!(
+            renamed_theme_name("Cubiculumcode Light"),
+            "Cubiculumcode Light"
+        );
+        assert_eq!(renamed_theme_name("my theme"), "my theme");
     }
 }

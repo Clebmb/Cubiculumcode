@@ -100,11 +100,11 @@ pub fn start_remote(
     // ! returned by Config::proxy_directory()
     let remote_proxy_path = match platform {
         Windows => format!(
-            "%HOMEDRIVE%%HOMEPATH%\\AppData\\Local\\pentacode\\{}\\data\\proxy",
+            "%HOMEDRIVE%%HOMEPATH%\\AppData\\Local\\cubiculumcode\\{}\\data\\proxy",
             meta::NAME
         ),
         Darwin => format!(
-            "~/Library/Application\\ Support/dev.pentacode.{}/proxy",
+            "~/Library/Application\\ Support/dev.cubiculumcode.{}/proxy",
             meta::NAME
         ),
         _ => {
@@ -123,10 +123,10 @@ pub fn start_remote(
         .output()
         .map(|output| {
             if meta::RELEASE == ReleaseType::Debug {
-                String::from_utf8_lossy(&output.stdout).starts_with("Pentacode-proxy")
+                String::from_utf8_lossy(&output.stdout).starts_with("Cubiculumcode-proxy")
             } else {
                 String::from_utf8_lossy(&output.stdout).trim()
-                    == format!("Pentacode-proxy {}", meta::VERSION)
+                    == format!("Cubiculumcode-proxy {}", meta::VERSION)
             }
         })
         .unwrap_or(false)

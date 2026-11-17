@@ -1278,8 +1278,8 @@ mod tests {
 
     #[test]
     fn cwd_sets_a_fallback_tab_title() {
-        let path = std::env::temp_dir().join("pentacode title");
-        assert_eq!(title_for_cwd(&path), "pentacode title");
+        let path = std::env::temp_dir().join("cubiculumcode title");
+        assert_eq!(title_for_cwd(&path), "cubiculumcode title");
     }
 
     #[test]

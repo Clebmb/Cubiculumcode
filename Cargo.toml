@@ -5,14 +5,14 @@ authors      = { workspace = true }
 edition      = { workspace = true }
 license      = { workspace = true }
 rust-version = { workspace = true }
-default-run  = "pentacode"
+default-run  = "cubiculumcode"
 
 [dependencies]
 lapce-app   = { path = "./lapce-app" }
 lapce-proxy = { path = "./lapce-proxy" }
 
 [[bin]]
-name = "pentacode"
+name = "cubiculumcode"
 path = "lapce-app/src/bin/lapce.rs"
 
 [[bin]]
@@ -132,13 +132,13 @@ lto           = true
 codegen-units = 1
 
 # A profile which compiles all (non-workspace) dependencies in release mode
-# but Pentacode code in dev mode. This gives a good debugging experience for your
+# but Cubiculumcode code in dev mode. This gives a good debugging experience for your
 # code and fast performance of other people's code. After the initial
 # build subsequent ones are as fast as dev mode builds.
 # See https://doc.rust-lang.org/cargo/reference/profiles.html
 # To use this profile:
 #   cargo build --profile fastdev
-#   cargo run --profile fastdev --bin pentacode
+#   cargo run --profile fastdev --bin cubiculumcode
 [profile.fastdev.package."*"]
 opt-level = 3
 

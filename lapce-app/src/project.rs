@@ -1,6 +1,6 @@
 //! Projects: the unit a `lapce-proxy` is started for.
 //!
-//! Pentacode's hierarchy is Project → Workspace → Dock → Tab → Surface. A project is
+//! Cubiculumcode's hierarchy is Project → Workspace → Dock → Tab → Surface. A project is
 //! a root directory, and the plan is one proxy per project, so switching projects
 //! must never tear down another project's terminals (roadmap invariant 2).
 //!
@@ -510,11 +510,11 @@ mod tests {
         let mut manager = ProjectManager::new();
         let id = manager.add("/work/app");
 
-        assert!(manager.rename(id, "Pentacode"));
-        assert_eq!(manager.get(id).unwrap().name(), "Pentacode");
+        assert!(manager.rename(id, "Cubiculumcode"));
+        assert_eq!(manager.get(id).unwrap().name(), "Cubiculumcode");
 
         assert!(!manager.rename(id, "   "));
-        assert_eq!(manager.get(id).unwrap().name(), "Pentacode");
+        assert_eq!(manager.get(id).unwrap().name(), "Cubiculumcode");
     }
 
     use crate::surface::{Dock, Surface, SurfaceKind};

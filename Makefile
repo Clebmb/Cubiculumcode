@@ -1,4 +1,4 @@
-# This Makefile is intended *only* for building macOS binaries of Pentacode.
+# This Makefile is intended *only* for building macOS binaries of Cubiculumcode.
 # It uses macOS-specific tools like `lipo`, `codesign`, and `hdiutil`,
 # and requires that a valid Apple Developer signing identity is installed
 # and available in the system Keychain under the fingerprint set in 
@@ -6,21 +6,21 @@
 #
 # See `docs/building-from-source.md`.
 
-TARGET = pentacode
+TARGET = cubiculumcode
 
 CODESIGN_IDENTITY = FAC8FBEA99169DC1980731029648F110628D6A32
 
 ASSETS_DIR = extra
 RELEASE_DIR = target/release-lto
 
-APP_NAME = Pentacode.app
+APP_NAME = Cubiculumcode.app
 APP_TEMPLATE = $(ASSETS_DIR)/macos/$(APP_NAME)
 APP_DIR = $(RELEASE_DIR)/macos
 APP_BINARY = $(RELEASE_DIR)/$(TARGET)
 APP_BINARY_DIR = $(APP_DIR)/$(APP_NAME)/Contents/MacOS
 APP_EXTRAS_DIR = $(APP_DIR)/$(APP_NAME)/Contents/Resources
 
-DMG_NAME = Pentacode.dmg
+DMG_NAME = Cubiculumcode.dmg
 DMG_DIR = $(RELEASE_DIR)/macos
 
 vpath $(TARGET) $(RELEASE_DIR)
@@ -47,8 +47,8 @@ $(TARGET)-universal:
 	@lipo target/{x86_64,aarch64}-apple-darwin/release-lto/$(TARGET) -create -output $(APP_BINARY)
 	/usr/bin/codesign -vvv --deep --entitlements $(ASSETS_DIR)/entitlements.plist --strict --options=runtime --force -s $(CODESIGN_IDENTITY) $(APP_BINARY)
 
-app: $(APP_NAME)-native ## Create a Pentacode.app
-app-universal: $(APP_NAME)-universal ## Create a universal Pentacode.app
+app: $(APP_NAME)-native ## Create a Cubiculumcode.app
+app-universal: $(APP_NAME)-universal ## Create a universal Cubiculumcode.app
 $(APP_NAME)-%: $(TARGET)-%
 	@mkdir -p $(APP_BINARY_DIR)
 	@mkdir -p $(APP_EXTRAS_DIR)
@@ -57,16 +57,16 @@ $(APP_NAME)-%: $(TARGET)-%
 	@touch -r "$(APP_BINARY)" "$(APP_DIR)/$(APP_NAME)"
 	@echo "Created '$(APP_NAME)' in '$(APP_DIR)'"
 	xattr -c $(APP_DIR)/$(APP_NAME)/Contents/Info.plist
-	xattr -c $(APP_DIR)/$(APP_NAME)/Contents/Resources/pentacode.icns
+	xattr -c $(APP_DIR)/$(APP_NAME)/Contents/Resources/cubiculumcode.icns
 	/usr/bin/codesign -vvv --deep  --entitlements $(ASSETS_DIR)/entitlements.plist --strict --options=runtime --force -s $(CODESIGN_IDENTITY) $(APP_DIR)/$(APP_NAME)
 
-dmg: $(DMG_NAME)-native ## Create a Pentacode.dmg
-dmg-universal: $(DMG_NAME)-universal ## Create a universal Pentacode.dmg
+dmg: $(DMG_NAME)-native ## Create a Cubiculumcode.dmg
+dmg-universal: $(DMG_NAME)-universal ## Create a universal Cubiculumcode.dmg
 $(DMG_NAME)-%: $(APP_NAME)-%
 	@echo "Packing disk image..."
 	@ln -sf /Applications $(DMG_DIR)/Applications
 	@hdiutil create $(DMG_DIR)/$(DMG_NAME) \
-		-volname "Pentacode" \
+		-volname "Cubiculumcode" \
 		-fs HFS+ \
 		-srcfolder $(APP_DIR) \
 		-ov -format UDZO

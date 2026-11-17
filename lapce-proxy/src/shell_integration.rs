@@ -8,14 +8,14 @@
 //!
 //! The script is passed as `-EncodedCommand` (UTF-16LE base64), which avoids every
 //! quoting problem when the command line is rebuilt for ConPTY. Set
-//! `PENTACODE_SHELL_INTEGRATION=0` to turn it off.
+//! `CUBICULUMCODE_SHELL_INTEGRATION=0` to turn it off.
 
 const SCRIPT: &str = r#"
-$global:__pentacode_prompt = $function:prompt
+$global:__cubiculumcode_prompt = $function:prompt
 function global:prompt {
     $e = [char]27
     $b = [char]7
-    $p = $global:__pentacode_prompt
+    $p = $global:__cubiculumcode_prompt
     $text = if ($p) { & $p } else { "PS $($executionContext.SessionState.Path.CurrentLocation)> " }
     $cwd = ''
     try {
@@ -32,7 +32,7 @@ function global:prompt {
 try {
     # Report each accepted command line (OSC 633 E) and that it started (OSC 133 C). The
     # history hook runs when a line is accepted and does not replace Enter or line editing.
-    $global:__pentacode_history = (Get-PSReadLineOption).AddToHistoryHandler
+    $global:__cubiculumcode_history = (Get-PSReadLineOption).AddToHistoryHandler
     Set-PSReadLineOption -AddToHistoryHandler {
         param([string]$line)
         $clean = ($line -replace '[\x00-\x1f]', ' ').Trim()
@@ -41,14 +41,14 @@ try {
             $b = [char]7
             [Console]::Write("$e]633;E;$clean$b$e]133;C$b")
         }
-        if ($global:__pentacode_history) { return (& $global:__pentacode_history $line) }
+        if ($global:__cubiculumcode_history) { return (& $global:__cubiculumcode_history $line) }
         return $true
     }
 } catch {}
 "#;
 
 pub fn enabled() -> bool {
-    std::env::var("PENTACODE_SHELL_INTEGRATION").map_or(true, |value| value != "0")
+    std::env::var("CUBICULUMCODE_SHELL_INTEGRATION").map_or(true, |value| value != "0")
 }
 
 /// True for a bare `powershell` / `pwsh` program name.

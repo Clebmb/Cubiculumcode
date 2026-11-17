@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn osc7_reports_the_working_directory() {
-        let path = std::env::temp_dir().join("pentacode osc7");
+        let path = std::env::temp_dir().join("cubiculumcode osc7");
         let url = url::Url::from_file_path(&path).unwrap();
 
         let bel = format!("\x1b]7;{url}\x07");
@@ -411,20 +411,20 @@ mod tests {
 
     #[test]
     fn osc7_accepts_a_local_hostname() {
-        let path = std::env::temp_dir().join("pentacode host");
+        let path = std::env::temp_dir().join("cubiculumcode host");
         let url = url::Url::from_file_path(&path).unwrap();
         let local = url.as_str().replacen("file:///", "file://localhost/", 1);
         let sequence = format!("\x1b]7;{local}\x07");
         assert_eq!(scan_osc(sequence.as_bytes()), Some(OscEvent::Cwd(path)));
 
-        let remote = "file://remote.invalid/tmp/pentacode";
+        let remote = "file://remote.invalid/tmp/cubiculumcode";
         let sequence = format!("\x1b]7;{remote}\x07");
         assert_eq!(scan_osc(sequence.as_bytes()), None);
     }
 
     #[test]
     fn osc_sequences_can_split_across_chunks() {
-        let path = std::env::temp_dir().join("pentacode split");
+        let path = std::env::temp_dir().join("cubiculumcode split");
         let url = url::Url::from_file_path(&path).unwrap();
         let sequence = format!("\x1b]7;{url}\x07");
         let mut scanner = OscScanner::default();

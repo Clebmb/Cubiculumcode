@@ -186,7 +186,7 @@ use crate::project::{
 };
 use crate::surface::{BottomScope, Dock, Surface, SurfaceId, SurfaceKind};
 
-const FIRST_RUN_WELCOME: &str = "Welcome to Pentacode.
+const FIRST_RUN_WELCOME: &str = "Welcome to Cubiculumcode.
 
 This terminal starts in your home directory. Open a folder to start a
 project; each project keeps its own workspaces, terminals and layout.
@@ -3727,23 +3727,30 @@ impl WindowTabData {
                 let set = self.workspaces.get_untracked();
                 set.workspaces()
                     .iter()
-                    .map(|workspace| crate::workspace::WorkspaceSnapshot {
-                        project: manager
-                            .projects()
-                            .iter()
-                            .position(|project| project.id() == workspace.project()),
-                        name: workspace.name().to_string(),
-                        bottom_stage_only: workspace.docks().bottom_scope()
-                            == BottomScope::StageOnly,
-                        panel: self.layouts.with_untracked(|layouts| {
-                            layouts.get(&workspace.id()).cloned()
-                        }),
-                        terminals: self.terminal_tabs_for(workspace.id()).0,
-                        active_terminal: self.terminal_tabs_for(workspace.id()).1,
-                        last_active: set
-                            .last_for_project(workspace.project())
-                            .map(|remembered| remembered.id())
-                            == Some(workspace.id()),
+                    .map(|workspace| {
+                        // One snapshot per workspace per save: each call rebuilds every
+                        // pane's scrollback tail (up to 16 KiB a pane), and this runs on
+                        // each autosave, including the ones terminal output schedules.
+                        let (terminals, active_terminal) =
+                            self.terminal_tabs_for(workspace.id());
+                        crate::workspace::WorkspaceSnapshot {
+                            project: manager
+                                .projects()
+                                .iter()
+                                .position(|project| project.id() == workspace.project()),
+                            name: workspace.name().to_string(),
+                            bottom_stage_only: workspace.docks().bottom_scope()
+                                == BottomScope::StageOnly,
+                            panel: self.layouts.with_untracked(|layouts| {
+                                layouts.get(&workspace.id()).cloned()
+                            }),
+                            terminals,
+                            active_terminal,
+                            last_active: set
+                                .last_for_project(workspace.project())
+                                .map(|remembered| remembered.id())
+                                == Some(workspace.id()),
+                        }
                     })
                     .collect()
             },

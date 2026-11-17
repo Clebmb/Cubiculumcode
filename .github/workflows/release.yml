@@ -72,22 +72,22 @@ jobs:
       - name: Build
         run: |
           cargo build --frozen --profile release-lto
-          cargo build --frozen --profile release-lto -p lapce-proxy --bin pentacode-ptyd
+          cargo build --frozen --profile release-lto -p lapce-proxy --bin cubiculumcode-ptyd
 
       - name: Crate msi installer
         run: |
           candle.exe -arch "x64" -ext WixUIExtension -ext WixUtilExtension \
-            -out "./pentacode.wixobj" "extra/windows/wix/pentacode.wxs"
+            -out "./cubiculumcode.wixobj" "extra/windows/wix/cubiculumcode.wxs"
 
           light.exe -ext WixUIExtension -ext WixUtilExtension \
-            -out "./Pentacode-windows.msi" -sice:ICE61 -sice:ICE91 \
-            "./pentacode.wixobj"
+            -out "./Cubiculumcode-windows.msi" -sice:ICE61 -sice:ICE91 \
+            "./cubiculumcode.wixobj"
 
       - name: Create portable
         shell: pwsh
         run: |
           cargo build --profile release-lto --features lapce-app/portable
-          Compress-Archive ./target/release-lto/pentacode.exe ./Pentacode-windows-portable.zip
+          Compress-Archive ./target/release-lto/cubiculumcode.exe ./Cubiculumcode-windows-portable.zip
 
       - name: Create lapce-proxy archive
         shell: pwsh
@@ -101,11 +101,11 @@ jobs:
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: pentacode-windows
+          name: cubiculumcode-windows
           path: |
             ./lapce-proxy-windows-*.gz
-            ./Pentacode-windows-portable.zip
-            ./Pentacode-windows.msi
+            ./Cubiculumcode-windows-portable.zip
+            ./Cubiculumcode-windows.msi
           retention-days: 1
 
   linux:
@@ -124,15 +124,15 @@ jobs:
 
       - name: Gzip
         run: |
-          mkdir Pentacode
-          cp ./target/linux_amd64/pentacode Pentacode/
-          tar -zcvf ./pentacode-linux-amd64.tar.gz Pentacode
+          mkdir Cubiculumcode
+          cp ./target/linux_amd64/cubiculumcode Cubiculumcode/
+          tar -zcvf ./cubiculumcode-linux-amd64.tar.gz Cubiculumcode
 
-          rm -rf Pentacode
+          rm -rf Cubiculumcode
 
-          mkdir Pentacode
-          cp ./target/linux_arm64/pentacode Pentacode/
-          tar -zcvf ./pentacode-linux-arm64.tar.gz Pentacode
+          mkdir Cubiculumcode
+          cp ./target/linux_arm64/cubiculumcode Cubiculumcode/
+          tar -zcvf ./cubiculumcode-linux-arm64.tar.gz Cubiculumcode
 
       - name: Fetch dependencies
         run: cargo fetch --locked
@@ -145,9 +145,9 @@ jobs:
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: pentacode-linux
+          name: cubiculumcode-linux
           path: |
-            ./pentacode-linux-*.tar.gz
+            ./cubiculumcode-linux-*.tar.gz
             ./vendor.tar.gz
           retention-days: 1
 
@@ -183,7 +183,7 @@ jobs:
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: pentacode-${{ matrix.os-name }}-${{ matrix.os-version }}
+          name: cubiculumcode-${{ matrix.os-name }}-${{ matrix.os-version }}
           path: |
             ./target/linux_*/*
           retention-days: 1
@@ -214,7 +214,7 @@ jobs:
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: pentacode-${{ matrix.os-name }}-${{ matrix.os-version }}
+          name: cubiculumcode-${{ matrix.os-name }}-${{ matrix.os-version }}
           path: |
             ./target/*
           retention-days: 1
@@ -285,7 +285,7 @@ jobs:
 
       - name: Rename
         run: |
-          cp ./target/release-lto/macos/Pentacode.dmg ./target/release-lto/macos/Pentacode-macos.dmg
+          cp ./target/release-lto/macos/Cubiculumcode.dmg ./target/release-lto/macos/Cubiculumcode-macos.dmg
 
       - name: Gzip lapce-proxy
         run: |
@@ -295,24 +295,24 @@ jobs:
       - name: Notarize Release Build
         uses: lando/notarize-action@b5c3ef16cf2fbcf2af26dc58c90255ec242abeed
         with:
-          product-path: "./target/release-lto/macos/Pentacode-macos.dmg"
+          product-path: "./target/release-lto/macos/Cubiculumcode-macos.dmg"
           appstore-connect-username: ${{ secrets.NOTARIZE_USERNAME }}
           appstore-connect-password: ${{ secrets.NOTARIZE_PASSWORD }}
           appstore-connect-team-id: CYSGAZFR8D
-          primary-bundle-id: "dev.pentacode"
+          primary-bundle-id: "dev.cubiculumcode"
           verbose: true
 
       - name: "Staple Release Build"
         uses: lapce/xcode-staple@062485d6eeafe841c18a412f012e80f49e23c517
         with:
-          product-path: "./target/release-lto/macos/Pentacode-macos.dmg"
+          product-path: "./target/release-lto/macos/Cubiculumcode-macos.dmg"
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: pentacode-macos
+          name: cubiculumcode-macos
           path: |
             ./target/release-lto/macos/lapce-proxy-darwin-*.gz
-            ./target/release-lto/macos/Pentacode-macos.dmg
+            ./target/release-lto/macos/Cubiculumcode-macos.dmg
           retention-days: 3
 
   publish:
@@ -350,7 +350,7 @@ jobs:
       - if: env.TAG_NAME == 'nightly'
         run: |
           {
-            echo 'SUBJECT=Pentacode development build'
+            echo 'SUBJECT=Cubiculumcode development build'
             echo 'PRERELEASE=--prerelease'
           } | tee -a $GITHUB_ENV
 
@@ -363,7 +363,7 @@ jobs:
       - if: env.TAG_NAME != 'nightly'
         run: |
           {
-            echo 'SUBJECT=Pentacode release build'
+            echo 'SUBJECT=Cubiculumcode release build'
             echo 'PRERELEASE='
           } | tee -a $GITHUB_ENV
 
@@ -373,10 +373,10 @@ jobs:
           DEBUG: api
         run: |
           gh release create $TAG_NAME $PRERELEASE --title "$TAG_NAME" --target $GITHUB_SHA \
-            pentacode-macos/* \
-            pentacode-linux/* \
-            pentacode-debian*/*/* \
-            pentacode-ubuntu*/*/* \
-            pentacode-fedora*/* \
+            cubiculumcode-macos/* \
+            cubiculumcode-linux/* \
+            cubiculumcode-debian*/*/* \
+            cubiculumcode-ubuntu*/*/* \
+            cubiculumcode-fedora*/* \
             lapce-proxy-linux/* \
-            pentacode-windows/*
+            cubiculumcode-windows/*
