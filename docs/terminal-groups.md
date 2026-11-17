@@ -1,6 +1,7 @@
 # Per-dock terminal groups
 
-Status: design only, nothing implemented. Written 2026-11-02.
+Status: step 1 (the model) is in; steps 2–5 (rendering and the drag payload) are not.
+Written 2026-11-02, step 1 landed 2026-11-16.
 
 ## Problem
 
@@ -26,10 +27,15 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
 
 ## Approach (smallest steps, each shippable)
 
-1. **Group by dock, one shared store.** Keep a single list of `TerminalTabData` (the
-   payload store, keyed by `SurfaceId`) and add `dock_of: SurfaceId -> Dock` from
-   `DockSet`. `tab_info` becomes a per-dock projection (`TerminalTabInfo` for a dock =
-   the tabs whose dock matches, plus that dock's active index). No PTY is touched.
+1. **Group by dock, one shared store. (Done 2026-11-16.)** Keep a single list of
+   `TerminalTabData` (the payload store, keyed by `SurfaceId`) and take
+   `dock_of: SurfaceId -> Dock` from `DockSet`. `tab_info` becomes a per-dock projection.
+   Landed pieces: `DockSet::dock_of` / `move_surface` (already there),
+   `PanelPosition::dock()` / `PanelContainerPosition::dock()` (a place maps to exactly one
+   dock), `TabStrip::filtered` (order and focus from the dock strip, membership from the
+   live tabs, with four tests) and `TerminalTabInfo::strip_in_dock` +
+   `surface_id`/`surface_ids` (one definition of a tab's surface identity). No PTY is
+   touched and nothing renders from it yet, which is the point of doing this half first.
 2. **Mount one terminal layer per occupied dock.** The existing single layer follows one
    placeholder; generalise it to follow one placeholder per dock that has terminal tabs.
    Views are keyed by `SurfaceId`, so moving a tab re-parents its view.

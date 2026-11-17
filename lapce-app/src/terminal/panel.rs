@@ -52,13 +52,36 @@ impl TerminalTabInfo {
     /// The tabs stay authoritative; identity, order and focus come from the strip.
     pub fn surface_strip(&self) -> TabStrip {
         let surfaces = self.tabs.iter().map(|(_, tab)| {
-            let id = SurfaceId::from_parts(
-                SurfaceKind::Terminal,
-                tab.terminal_tab_id.to_raw(),
-            );
-            Surface::new(id, SurfaceKind::Terminal, String::new())
+            Surface::new(Self::surface_id(tab), SurfaceKind::Terminal, String::new())
         });
         TabStrip::from_ordered(Dock::Bottom, surfaces, self.active)
+    }
+
+    /// Surface identity for one terminal tab.
+    ///
+    /// Defined once so the tab list, the dock strips and the tab bar can never disagree
+    /// about which tab a surface id means.
+    pub fn surface_id(tab: &TerminalTabData) -> SurfaceId {
+        SurfaceId::from_parts(SurfaceKind::Terminal, tab.terminal_tab_id.to_raw())
+    }
+
+    /// The surface ids of the open tabs, in tab order.
+    pub fn surface_ids(&self) -> Vec<SurfaceId> {
+        self.tabs
+            .iter()
+            .map(|(_, tab)| Self::surface_id(tab))
+            .collect()
+    }
+
+    /// The terminal group one dock shows.
+    ///
+    /// `dock_strip` comes from `DockSet`, which knows which dock holds a terminal surface
+    /// and in what order; these tabs decide which surfaces still exist. That is step 1 of
+    /// `docs/terminal-groups.md`: a dock can render its own group, and a tab that moved
+    /// between docks keeps its id, so nothing is rebuilt and no PTY is touched.
+    pub fn strip_in_dock(&self, dock_strip: &TabStrip) -> TabStrip {
+        let open = self.surface_ids();
+        dock_strip.filtered(|id| open.contains(&id))
     }
 }
 
@@ -405,13 +428,7 @@ impl TerminalPanelData {
     /// The workspace dock strip is a projection of these ids; a closed tab must not
     /// leave a stale terminal surface behind when the strip is rendered.
     pub fn surface_ids(&self) -> Vec<SurfaceId> {
-        self.tab_info.with_untracked(|info| {
-            info.surface_strip()
-                .tabs()
-                .iter()
-                .map(|surface| surface.id())
-                .collect()
-        })
+        self.tab_info.with_untracked(|info| info.surface_ids())
     }
 
     pub fn snapshot_tabs(&self) -> (Vec<TerminalTabSnapshot>, usize) {

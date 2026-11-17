@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::surface::Dock;
+
 #[derive(Eq, PartialEq, Hash, Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum PanelPosition {
     LeftTop,
@@ -32,6 +34,19 @@ impl PanelPosition {
         )
     }
 
+    /// The roadmap dock this position belongs to.
+    ///
+    /// The stage is not a panel position (it is the centre region), so a terminal placed
+    /// there is addressed separately. Everything else maps one-to-one, which is what
+    /// lets a dock ask for its own terminal group instead of assuming the bottom dock.
+    pub fn dock(&self) -> Dock {
+        match self {
+            PanelPosition::LeftTop | PanelPosition::LeftBottom => Dock::Rail,
+            PanelPosition::BottomLeft | PanelPosition::BottomRight => Dock::Bottom,
+            PanelPosition::RightTop | PanelPosition::RightBottom => Dock::Right,
+        }
+    }
+
     pub fn peer(&self) -> PanelPosition {
         match &self {
             PanelPosition::LeftTop => PanelPosition::LeftBottom,
@@ -52,6 +67,15 @@ pub enum PanelContainerPosition {
 }
 
 impl PanelContainerPosition {
+    /// The roadmap dock this container is (`position.rs`'s `dock` for a whole region).
+    pub fn dock(&self) -> Dock {
+        match self {
+            PanelContainerPosition::Left => Dock::Rail,
+            PanelContainerPosition::Bottom => Dock::Bottom,
+            PanelContainerPosition::Right => Dock::Right,
+        }
+    }
+
     pub fn is_bottom(&self) -> bool {
         matches!(self, PanelContainerPosition::Bottom)
     }

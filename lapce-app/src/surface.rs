@@ -358,6 +358,37 @@ impl TabStrip {
         true
     }
 
+    /// Copy of this strip without the surfaces `present` rejects.
+    ///
+    /// A `DockSet` decides which dock holds a surface and in what order, while the tab
+    /// containers stay authoritative for which surfaces still exist: a terminal closed in
+    /// the background leaves its surface in the strip until the next prune. Rendering
+    /// therefore goes through this filter — order and dock come from the strip, membership
+    /// from the live tabs. If the focused surface is filtered out, focus clamps into the
+    /// surviving tabs instead of pointing past the end.
+    pub fn filtered(&self, present: impl Fn(SurfaceId) -> bool) -> TabStrip {
+        let focused = self.tabs.get(self.active).map(Surface::id);
+        let tabs: Vec<Surface> = self
+            .tabs
+            .iter()
+            .filter(|surface| present(surface.id()))
+            .cloned()
+            .collect();
+        let active = if tabs.is_empty() {
+            0
+        } else {
+            match focused.and_then(|id| tabs.iter().position(|s| s.id() == id)) {
+                Some(index) => index,
+                None => self.active.min(tabs.len() - 1),
+            }
+        };
+        TabStrip {
+            dock: self.dock,
+            tabs,
+            active,
+        }
+    }
+
     /// The id focus moves to when cycling, wrapping at both ends.
     ///
     /// `None` for an empty strip, so callers keep their current focus instead of
@@ -628,6 +659,73 @@ mod tests {
         assert!(empty.is_empty());
         assert_eq!(empty.active_index(), 0);
         assert!(empty.active().is_none());
+    }
+
+    #[test]
+    fn filtered_keeps_order_and_the_focused_surface() {
+        let mut strip = TabStrip::new(Dock::Bottom);
+        let a = terminal("a");
+        let b = terminal("b");
+        let c = terminal("c");
+        let (a_id, b_id) = (a.id(), b.id());
+        strip.push(a);
+        strip.push(b);
+        strip.push(c);
+        assert!(strip.activate(b_id));
+
+        let kept = strip.filtered(|id| id != a_id);
+        let titles: Vec<_> = kept.tabs().iter().map(|s| s.title()).collect();
+        assert_eq!(titles, ["b", "c"]);
+        assert_eq!(kept.active().unwrap().id(), b_id);
+        assert_eq!(kept.dock(), Dock::Bottom);
+    }
+
+    #[test]
+    fn filtering_out_the_focused_surface_clamps_focus_into_the_survivors() {
+        let mut strip = TabStrip::new(Dock::Right);
+        let a = terminal("a");
+        let b = terminal("b");
+        let c = terminal("c");
+        let (a_id, b_id, c_id) = (a.id(), b.id(), c.id());
+        strip.push(a);
+        strip.push(b);
+        strip.push(c);
+        assert!(strip.activate(b_id));
+
+        let kept = strip.filtered(|id| id != b_id);
+        assert_eq!(kept.len(), 2);
+        assert!(kept.active_index() < kept.len());
+        assert_eq!(kept.active().unwrap().id(), c_id);
+
+        let only_first = strip.filtered(|id| id == a_id);
+        assert_eq!(only_first.active().unwrap().id(), a_id);
+    }
+
+    #[test]
+    fn filtering_everything_out_yields_an_empty_strip() {
+        let mut strip = TabStrip::new(Dock::Stage);
+        strip.push(terminal("a"));
+        strip.push(terminal("b"));
+
+        let empty = strip.filtered(|_| false);
+        assert!(empty.is_empty());
+        assert_eq!(empty.active_index(), 0);
+        assert!(empty.active().is_none());
+        assert_eq!(empty.dock(), Dock::Stage);
+    }
+
+    #[test]
+    fn filtering_with_everything_present_changes_nothing() {
+        let mut strip = TabStrip::new(Dock::Rail);
+        strip.push(terminal("a"));
+        strip.push(terminal("b"));
+        let all = strip.filtered(|_| true);
+
+        assert_eq!(all.len(), strip.len());
+        assert_eq!(all.active_index(), strip.active_index());
+        let before: Vec<_> = strip.tabs().iter().map(|s| s.id()).collect();
+        let after: Vec<_> = all.tabs().iter().map(|s| s.id()).collect();
+        assert_eq!(before, after);
     }
 
     #[test]
