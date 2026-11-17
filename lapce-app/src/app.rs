@@ -696,7 +696,7 @@ impl AppData {
 }
 
 /// The top bar of an Editor tab. Includes the tab forward/back buttons, the tab scroll bar and the new split and tab close all button.
-use crate::surface::{SurfaceId, SurfaceKind};
+use crate::surface::{Dock, SurfaceId, SurfaceKind};
 
 fn editor_tab_header(
     window_tab_data: Rc<WindowTabData>,
@@ -2584,8 +2584,11 @@ fn slot_placeholder(slot: RwSignal<floem::kurbo::Rect>) -> impl View {
         })
 }
 
-fn terminal_layer_content(window_tab_data: Rc<WindowTabData>) -> impl View {
-    crate::panel::terminal_view::terminal_panel(window_tab_data)
+fn terminal_layer_content(
+    window_tab_data: Rc<WindowTabData>,
+    group: crate::panel::terminal_view::TerminalGroup,
+) -> impl View {
+    crate::panel::terminal_view::terminal_panel(window_tab_data, group)
 }
 
 /// The workbench is one tree that is built once. The bottom dock's scope only changes
@@ -2642,6 +2645,21 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         })
     };
 
+    // `[terminal] docked-groups`: the stage renders its own terminal group when one of the
+    // workspace's tabs is parked there. Off by default, so both layers this feeds are
+    // hidden and the layout is exactly the single-group one.
+    let docked_groups = create_memo(move |_| config.get().terminal.docked_groups);
+    let stage_group = create_memo(move |_| {
+        docked_groups.get()
+            && workspaces.with(|set| {
+                set.active()
+                    .map(|workspace| {
+                        !workspace.docks().strip(Dock::Stage).is_empty()
+                    })
+                    .unwrap_or(false)
+            })
+    });
+
     let center = {
         let window_tab_data = window_tab_data.clone();
         let bottom_height = bottom_height.clone();
@@ -2661,7 +2679,9 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
                     .min_height(0.0)
                     .flex_grow(1.0f32)
                     .border_top(1.0)
-                    .apply_if(!terminal_in_stage.get(), |s| s.hide())
+                    .apply_if(!terminal_in_stage.get() && !stage_group.get(), |s| {
+                        s.hide()
+                    })
             }),
             empty().style(move |s| s.width_pct(100.0).height(bottom_height() as f32)),
         ))
@@ -2746,7 +2766,11 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         let stage_slot = window_tab_data.panel.terminal_stage_slot;
         let origin = window_tab_data.panel.workbench_origin;
         let terminal_tab = window_tab_data.clone();
-        container(terminal_layer_content(terminal_tab)).style(move |s| {
+        container(terminal_layer_content(
+            terminal_tab,
+            crate::panel::terminal_view::TerminalGroup::Primary,
+        ))
+        .style(move |s| {
             let slot = if in_stage.get() { stage_slot.get() } else { slot.get() };
             let origin = origin.get();
             s.absolute()
@@ -2759,6 +2783,34 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         })
     };
 
+    // The stage's own terminal group. Only shown with `[terminal] docked-groups` on and a
+    // tab in the stage strip; while the terminal panel itself sits in the stage, the primary
+    // layer already owns that slot.
+    let stage_terminal_layer = {
+        let slot = window_tab_data.panel.terminal_stage_slot;
+        let in_stage = window_tab_data.panel.terminal_in_stage;
+        let origin = window_tab_data.panel.workbench_origin;
+        let stage_tab = window_tab_data.clone();
+        container(terminal_layer_content(
+            stage_tab,
+            crate::panel::terminal_view::TerminalGroup::Stage,
+        ))
+        .style(move |s| {
+            let slot = slot.get();
+            let origin = origin.get();
+            let show = stage_group.get() && !in_stage.get();
+            s.absolute()
+                .inset_left((slot.x0 - origin.x) as f32)
+                .inset_top((slot.y0 - origin.y) as f32)
+                .width(slot.width() as f32)
+                .height(slot.height() as f32)
+                .z_index(2)
+                .apply_if(!show || slot.width() < 1.0 || slot.height() < 1.0, |s| {
+                    s.hide()
+                })
+        })
+    };
+
     stack((
         panel_container_view(window_tab_data.clone(), PanelContainerPosition::Left),
         center,
@@ -2766,6 +2818,7 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         bottom,
         editor_layer,
         terminal_layer,
+        stage_terminal_layer,
         window_message_view(messages, config),
     ))
     .on_move({

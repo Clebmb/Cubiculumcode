@@ -1,7 +1,9 @@
 # Per-dock terminal groups
 
-Status: step 1 (the model) is in; steps 2–5 (rendering and the drag payload) are not.
-Written 2026-11-02, step 1 landed 2026-11-16.
+Status: step 1 (the model) is in, and step 2 has a stage-only first pass behind
+`[terminal] docked-groups` (default off, not yet verified in a running window); the other
+docks and the drag payload are not.
+Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16.
 
 ## Problem
 
@@ -41,9 +43,26 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    and `WindowTabData::sync_terminal_dock` runs on Move Terminal to Right/Bottom/Stage,
    Reset Layout and a panel drop. Before that, moving the panel left the strip claiming
    the bottom dock — a record `strip_in_dock` would have rendered as an empty group.
-2. **Mount one terminal layer per occupied dock.** The existing single layer follows one
-   placeholder; generalise it to follow one placeholder per dock that has terminal tabs.
-   Views are keyed by `SurfaceId`, so moving a tab re-parents its view.
+2. **Mount one terminal layer per occupied dock. (Stage first pass 2026-11-16, behind
+   `[terminal] docked-groups`.)** The single layer that followed one placeholder is now
+   two layers when the setting is on: the primary layer follows `terminal_slot` and the
+   stage layer follows `terminal_stage_slot`, with the stage placeholder shown whenever a
+   stage group exists. Membership is a partition rather than a lookup —
+   `terminal_view::group_tabs` renders the tabs the workspace's stage strip holds in the
+   stage layer and *everything else* in the primary layer — so a tab whose dock record is
+   stale still renders instead of vanishing. Activation moved with it: a tab press used
+   to write the loop index into `tab_info.active`, which points at the wrong tab once a
+   layer shows a subset, so it now resolves the tab's identity in `tab_info.tabs`. A
+   layer's focused tab is the projection's own active index, so each tab bar underlines
+   its own tab.
+   Known limitation of this pass: the two layers are mounted as separate `tab` widgets,
+   so a tab that *moves between groups* is remounted and its PTY recreated. No user path
+   does that yet (`sync_terminal_dock` moves a whole group, and the sole-tab guard still
+   limits drags), but step 3 must not carry tabs across groups until the views are mounted
+   once, or scrollback is lost on every crossing.
+   Still open: docks other than the stage (right and rail have no placeholder of their
+   own), and the panel-order special case that keeps a second group out of another
+   container.
 3. **Drag payload.** Add `DragContent::Surface(SurfaceId)` so a terminal tab drags as
    itself; drop targets call `DockSet::move_surface`. Keep `DragContent::Panel` for
    panel icons. Remove the sole-tab guard from `d45cc486`.
@@ -56,7 +75,12 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
 ## Risks
 
 - Focus routing: `Focus::Panel(PanelKind::Terminal)` must become "focused terminal
-  group", or key input stops reaching the shell.
+  group", or key input stops reaching the shell. The flag-on layers share one focus
+  signal, so keystrokes follow whichever tab is active in the panel's list — correct for
+  one group, wrong once two groups both hold focus.
+- Both layers render the panel's tab list, so `tab_info.active` may name a tab that the
+  focused layer does not show. Each layer clamps to its own list, which is why the stage
+  bar underlines its own tab, but the shell that has *input* is still the active one.
 - Debug/run panes share `TerminalPanelData::debug`; they stay in one group (bottom).
 - Hidden-terminal cost (roadmap 4.5): measure idle CPU after step 2.
 

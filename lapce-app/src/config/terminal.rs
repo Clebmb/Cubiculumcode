@@ -27,6 +27,11 @@ pub struct TerminalConfig {
         desc = "Restore saved terminal scrollback after relaunch. Set false to avoid persisting terminal output, which may contain secrets."
     )]
     pub restore_scrollback: bool,
+    #[serde(default)]
+    #[field_names(
+        desc = "Render the terminal tabs of each dock as its own group, so tabs moved to the stage keep their own tab bar. Off by default while the layout is still being verified."
+    )]
+    pub docked_groups: bool,
 
     #[field_names(skip)]
     pub profiles: HashMap<String, TerminalProfile>,
@@ -63,6 +68,7 @@ impl Default for TerminalConfig {
             line_height: 0.0,
             copy_on_select: false,
             restore_scrollback: true,
+            docked_groups: false,
             profiles: HashMap::new(),
             default_profile: HashMap::new(),
             indexed_colors: Arc::new(HashMap::new()),

@@ -25,22 +25,125 @@ use crate::{
     config::{color::LapceColor, icon::LapceIcons},
     debug::RunDebugMode,
     listener::Listener,
+    project::WorkspaceId,
     terminal::{
         data::TerminalStatus,
-        panel::TerminalPanelData,
+        panel::{TerminalPanelData, TerminalTabInfo},
         tab::{SplitAxis, TerminalTabData},
         view::terminal_view,
     },
     window_tab::{DragContent, Focus, WindowTabData},
 };
 
-use crate::surface::SurfaceId;
+use crate::surface::{Dock, SurfaceId};
+
+/// Which tabs one terminal layer renders.
+///
+/// With `[terminal] docked-groups` off there is a single layer showing every tab, exactly
+/// as before the setting existed. With it on, the stage gets its own layer and the primary
+/// layer keeps everything else, so no tab can fall out of both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalGroup {
+    All,
+    Primary,
+    Stage,
+}
+
+/// The tabs one group renders, plus the focused tab within that list.
+#[derive(Clone)]
+struct GroupTabs {
+    window_tab_data: Rc<WindowTabData>,
+    terminal: TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
+}
+
+impl GroupTabs {
+    fn get(&self) -> (im::Vector<(RwSignal<usize>, TerminalTabData)>, usize) {
+        group_tabs(
+            &self.window_tab_data,
+            &self.terminal,
+            self.workspace,
+            self.group,
+        )
+    }
+}
+
+/// Project one layer's tabs out of the panel's tab list.
+///
+/// `tab_info` stays authoritative for content and focus; the workspace's stage strip
+/// decides which tabs belong to the stage layer (`docs/terminal-groups.md`, step 1). The
+/// primary layer keeps everything else, so a tab whose dock record is stale still renders.
+/// With the setting off, every group is the whole list — the behaviour before it existed.
+fn group_tabs(
+    window_tab_data: &WindowTabData,
+    terminal: &TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
+) -> (im::Vector<(RwSignal<usize>, TerminalTabData)>, usize) {
+    let docked = window_tab_data
+        .common
+        .config
+        .get_untracked()
+        .terminal
+        .docked_groups;
+    if !docked || group == TerminalGroup::All {
+        return terminal.tab_info.with(|info| (info.tabs.clone(), info.active));
+    }
+
+    let stage: Vec<SurfaceId> = match workspace {
+        Some(workspace) => window_tab_data.workspaces.with(|set| {
+            set.get(workspace)
+                .map(|workspace| {
+                    workspace
+                        .docks()
+                        .strip(Dock::Stage)
+                        .tabs()
+                        .iter()
+                        .map(|surface| surface.id())
+                        .collect()
+                })
+                .unwrap_or_default()
+        }),
+        None => Vec::new(),
+    };
+
+    terminal.tab_info.with(|info| {
+        let tabs: im::Vector<(RwSignal<usize>, TerminalTabData)> = info
+            .tabs
+            .iter()
+            .filter(|(_, tab)| {
+                let in_stage = stage.contains(&TerminalTabInfo::surface_id(tab));
+                match group {
+                    TerminalGroup::Stage => in_stage,
+                    _ => !in_stage,
+                }
+            })
+            .cloned()
+            .collect();
+        let focused = info
+            .tabs
+            .get(info.active)
+            .map(|(_, tab)| tab.terminal_tab_id);
+        let active = focused
+            .and_then(|id| {
+                tabs.iter()
+                    .position(|(_, tab)| tab.terminal_tab_id == id)
+            })
+            .unwrap_or(0)
+            .min(tabs.len().saturating_sub(1));
+        (tabs, active)
+    })
+}
 
 /// One terminal panel per workspace, all mounted, only the active one visible.
 ///
 /// `dyn_stack` keeps the view for an unchanged key, so a workspace switch is a style
 /// change and never rebuilds a terminal view (`TerminalView::drop` closes the PTY).
-pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
+pub fn terminal_panel(
+    window_tab_data: Rc<WindowTabData>,
+    group: TerminalGroup,
+) -> impl View {
     let terminals = window_tab_data.terminals;
     let workspaces = window_tab_data.workspaces;
 
@@ -58,14 +161,16 @@ pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
         |(workspace, _)| *workspace,
         move |(workspace, terminal)| {
             let window_tab_data = window_tab_data.clone();
-            terminal_panel_data_view(window_tab_data, terminal).style(move |s| {
-                let active = workspaces.with(|set| set.active_id());
-                let visible = match workspace {
-                    Some(workspace) => active == Some(workspace),
-                    None => active.is_none(),
-                };
-                s.apply_if(!visible, |s| s.hide())
-            })
+            terminal_panel_data_view(window_tab_data, terminal, workspace, group).style(
+                move |s| {
+                    let active = workspaces.with(|set| set.active_id());
+                    let visible = match workspace {
+                        Some(workspace) => active == Some(workspace),
+                        None => active.is_none(),
+                    };
+                    s.apply_if(!visible, |s| s.hide())
+                },
+            )
         },
     )
     .style(|s| s.size_pct(100.0, 100.0))
@@ -75,11 +180,13 @@ pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
 fn terminal_panel_data_view(
     window_tab_data: Rc<WindowTabData>,
     terminal: TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
 ) -> impl View {
     let focus = window_tab_data.common.focus;
     stack((
-        terminal_tab_header(window_tab_data.clone(), terminal.clone()),
-        terminal_tab_content(terminal),
+        terminal_tab_header(window_tab_data.clone(), terminal.clone(), workspace, group),
+        terminal_tab_content(window_tab_data, terminal, workspace, group),
     ))
     .on_event_cont(EventListener::PointerDown, move |_| {
         if focus.get_untracked() != Focus::Panel(PanelKind::Terminal) {
@@ -93,12 +200,23 @@ fn terminal_panel_data_view(
 fn terminal_tab_header(
     window_tab_data: Rc<WindowTabData>,
     terminal: TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
 ) -> impl View {
     let config = window_tab_data.common.config;
     let focus = window_tab_data.common.focus;
     let dragging = window_tab_data.common.dragging;
     let internal_command = terminal.common.internal_command;
-    let active_index = move || terminal.tab_info.with(|info| info.active);
+    let group_tabs = GroupTabs {
+        window_tab_data: window_tab_data.clone(),
+        terminal: terminal.clone(),
+        workspace,
+        group,
+    };
+    let active_index = {
+        let group_tabs = group_tabs.clone();
+        create_memo(move |_| group_tabs.get().1)
+    };
     let tab_info = terminal.tab_info;
     let header_width = create_rw_signal(0.0);
     let header_height = create_rw_signal(0.0);
@@ -108,42 +226,26 @@ fn terminal_tab_header(
 
     stack((
         scroll(dyn_stack(
-            move || {
-                let tabs = terminal.tab_info.with(|info| info.tabs.clone());
-                for (i, (index, _)) in tabs.iter().enumerate() {
-                    if index.get_untracked() != i {
-                        index.set(i);
+            {
+                let group_tabs = group_tabs.clone();
+                move || {
+                    // Order and membership come from the group projection; `tab_info`
+                    // stays authoritative for content and focus.
+                    let (tabs, active) = group_tabs.get();
+                    for (i, (index, _)) in tabs.iter().enumerate() {
+                        if index.get_untracked() != i {
+                            index.set(i);
+                        }
                     }
+                    debug_assert!(
+                        tabs.is_empty() || active < tabs.len(),
+                        "terminal group focus outside its tabs"
+                    );
+                    tabs.iter().cloned().collect::<Vec<_>>()
                 }
-                // Identity, order and focus come from the strip, like the editor bar.
-                let strip = terminal.tab_info.with(|info| info.surface_strip());
-                debug_assert_eq!(
-                    strip.len(),
-                    tabs.len(),
-                    "terminal strip diverged from tabs"
-                );
-                debug_assert_eq!(
-                    strip.active_index(),
-                    terminal.tab_info.with_untracked(|info| {
-                        info.active.min(info.tabs.len().saturating_sub(1))
-                    }),
-                    "terminal strip focus diverged from active tab"
-                );
-                tabs.iter()
-                    .zip(strip.tabs())
-                    .map(|((index, tab), surface)| {
-                        (*index, tab.clone(), surface.id())
-                    })
-                    .collect::<Vec<_>>()
             },
-            |(_, _, surface_id): &(RwSignal<usize>, TerminalTabData, SurfaceId)| {
-                *surface_id
-            },
-            move |(index, tab, _surface_id): (
-                RwSignal<usize>,
-                TerminalTabData,
-                SurfaceId,
-            )| {
+            |(_, tab): &(RwSignal<usize>, TerminalTabData)| tab.terminal_tab_id,
+            move |(index, tab): (RwSignal<usize>, TerminalTabData)| {
                 let terminal = terminal.clone();
                 let local_terminal = terminal.clone();
                 let panel_close = panel_close.clone();
@@ -277,7 +379,7 @@ fn terminal_tab_header(
                     container({
                         label(|| "".to_string()).style(move |s| {
                             s.size_pct(100.0, 100.0)
-                                .border_bottom(if active_index() == index.get() {
+                                .border_bottom(if active_index.get() == index.get() {
                                     2.0
                                 } else {
                                     0.0
@@ -341,13 +443,19 @@ fn terminal_tab_header(
                             index.get_untracked(),
                             tab_info.with_untracked(|info| info.tabs.len()),
                         );
-                        if tab_info.with_untracked(|tab| tab.active)
-                            != index.get_untracked()
-                        {
-                            tab_info.update(|tab| {
-                                tab.active = index.get_untracked();
-                            });
-                            local_terminal.update_debug_active_term();
+                        // Focus follows the tab's identity, not its position in this
+                        // group: a grouped list is a subset of the panel's tabs, so a
+                        // local index would point at the wrong tab.
+                        let target = tab_info.with_untracked(|info| {
+                            info.tabs.iter().position(|(_, tab)| {
+                                tab.terminal_tab_id == terminal_tab_id
+                            })
+                        });
+                        if let Some(target) = target {
+                            if tab_info.with_untracked(|info| info.active) != target {
+                                tab_info.update(|info| info.active = target);
+                                local_terminal.update_debug_active_term();
+                            }
                         }
                     },
                 )
@@ -516,10 +624,27 @@ fn terminal_tab_split(
     })
 }
 
-fn terminal_tab_content(terminal: TerminalPanelData) -> impl View {
+fn terminal_tab_content(
+    window_tab_data: Rc<WindowTabData>,
+    terminal: TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
+) -> impl View {
+    let tabs = GroupTabs {
+        window_tab_data,
+        terminal: terminal.clone(),
+        workspace,
+        group,
+    };
     tab(
-        move || terminal.tab_info.with(|info| info.active),
-        move || terminal.tab_info.with(|info| info.tabs.clone()),
+        {
+            let tabs = tabs.clone();
+            move || tabs.get().1
+        },
+        {
+            let tabs = tabs.clone();
+            move || tabs.get().0
+        },
         |(_, tab)| tab.terminal_tab_id,
         move |(tab_index, tab)| {
             terminal_tab_split(terminal.clone(), tab, tab_index.get_untracked())
