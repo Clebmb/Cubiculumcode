@@ -157,6 +157,11 @@ pub struct PanelData {
     /// Whether the terminal sits in the stage (below the editor) instead of its dock.
     pub terminal_in_stage: RwSignal<bool>,
     pub terminal_stage_slot: RwSignal<floem::kurbo::Rect>,
+    /// Measured height of the dock group's terminal tab bar. The mounted tab content
+    /// starts below it.
+    pub terminal_bar_height: RwSignal<f32>,
+    /// Same for the stage group's tab bar.
+    pub terminal_stage_bar_height: RwSignal<f32>,
     pub editor_stage_slot: RwSignal<floem::kurbo::Rect>,
     pub editor_right_slot: RwSignal<floem::kurbo::Rect>,
     pub common: Rc<CommonData>,
@@ -193,6 +198,8 @@ impl PanelData {
             files_open_right: cx.create_rw_signal(false),
             terminal_in_stage: cx.create_rw_signal(false),
             terminal_stage_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
+            terminal_bar_height: cx.create_rw_signal(0.0),
+            terminal_stage_bar_height: cx.create_rw_signal(0.0),
             editor_stage_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             editor_right_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             common,

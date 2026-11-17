@@ -2591,11 +2591,8 @@ fn slot_placeholder(slot: RwSignal<floem::kurbo::Rect>) -> impl View {
         })
 }
 
-fn terminal_layer_content(
-    window_tab_data: Rc<WindowTabData>,
-    group: crate::panel::terminal_view::TerminalGroup,
-) -> impl View {
-    crate::panel::terminal_view::terminal_panel(window_tab_data, group)
+fn terminal_layer_content(window_tab_data: Rc<WindowTabData>) -> impl View {
+    crate::panel::terminal_view::terminal_panel(window_tab_data)
 }
 
 /// The workbench is one tree that is built once. The bottom dock's scope only changes
@@ -2768,55 +2765,15 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         })
     };
 
-    // The terminal views live here, once, and follow the placeholder the docks report.
+    // Every terminal tab is mounted once here and places itself at the rectangle of the
+    // dock group it belongs to (`terminal_view::terminal_tab_views`). A tab that changes
+    // docks is the same view at a different rectangle, so its PTY survives (roadmap
+    // invariant 1). The layer spans the workbench but takes no pointer input itself; the
+    // bars and the tab views do.
     let terminal_layer = {
-        let slot = window_tab_data.panel.terminal_slot;
-        let in_stage = window_tab_data.panel.terminal_in_stage;
-        let stage_slot = window_tab_data.panel.terminal_stage_slot;
-        let origin = window_tab_data.panel.workbench_origin;
         let terminal_tab = window_tab_data.clone();
-        container(terminal_layer_content(
-            terminal_tab,
-            crate::panel::terminal_view::TerminalGroup::Primary,
-        ))
-        .style(move |s| {
-            let slot = if in_stage.get() { stage_slot.get() } else { slot.get() };
-            let origin = origin.get();
-            s.absolute()
-                .inset_left((slot.x0 - origin.x) as f32)
-                .inset_top((slot.y0 - origin.y) as f32)
-                .width(slot.width() as f32)
-                .height(slot.height() as f32)
-                .z_index(2)
-                .apply_if(slot.width() < 1.0 || slot.height() < 1.0, |s| s.hide())
-        })
-    };
-
-    // The stage's own terminal group. Only shown with `[terminal] docked-groups` on and a
-    // tab in the stage strip; while the terminal panel itself sits in the stage, the primary
-    // layer already owns that slot.
-    let stage_terminal_layer = {
-        let slot = window_tab_data.panel.terminal_stage_slot;
-        let in_stage = window_tab_data.panel.terminal_in_stage;
-        let origin = window_tab_data.panel.workbench_origin;
-        let stage_tab = window_tab_data.clone();
-        container(terminal_layer_content(
-            stage_tab,
-            crate::panel::terminal_view::TerminalGroup::Stage,
-        ))
-        .style(move |s| {
-            let slot = slot.get();
-            let origin = origin.get();
-            let show = stage_group.get() && !in_stage.get();
-            s.absolute()
-                .inset_left((slot.x0 - origin.x) as f32)
-                .inset_top((slot.y0 - origin.y) as f32)
-                .width(slot.width() as f32)
-                .height(slot.height() as f32)
-                .z_index(2)
-                .apply_if(!show || slot.width() < 1.0 || slot.height() < 1.0, |s| {
-                    s.hide()
-                })
+        container(terminal_layer_content(terminal_tab)).style(|s| {
+            s.absolute().size_full().z_index(2).pointer_events_none()
         })
     };
 
@@ -2827,7 +2784,6 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         bottom,
         editor_layer,
         terminal_layer,
-        stage_terminal_layer,
         window_message_view(messages, config),
     ))
     .on_move({

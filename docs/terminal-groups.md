@@ -1,9 +1,10 @@
 # Per-dock terminal groups
 
-Status: step 1 (the model) is in, and step 2 has a stage-only first pass behind
-`[terminal] docked-groups` (default off, not yet verified in a running window); the other
-docks and the drag payload are not.
-Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16.
+Status: step 1 (the model) and step 2 (mount each tab once, place it by dock) are in behind
+`[terminal] docked-groups` (default off, not yet verified in a running window); the drag
+payload (step 3) and the remaining special cases (step 4) are not.
+Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16, step 2
+mount-once 2026-11-17.
 
 ## Problem
 
@@ -61,11 +62,20 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    primary layer is the *whole* list there and the (hidden) stage layer renders nothing.
    The naive split left both layers empty except the stage one, and the hidden layer must
    stay empty or a tab's terminal view would be mounted twice.
-   Known limitation of this pass: the two layers are mounted as separate `tab` widgets,
-   so a tab that *moves between groups* is remounted and its PTY recreated. No user path
-   does that yet (`sync_terminal_dock` moves a whole group, and the sole-tab guard still
-   limits drags), but step 3 must not carry tabs across groups until the views are mounted
-   once, or scrollback is lost on every crossing.
+   Mount-once (2026-11-17): the pass above mounted one `tab` widget per group, so a tab
+   that *moved between groups* would be remounted and its PTY recreated. The two layers
+   are gone. The workbench mounts **one terminal layer** spanning itself
+   (`pointer_events_none`; its children take input), and the layer holds three things per
+   active workspace: the dock group's bar, the stage group's bar, and **one** `dyn_stack`
+   over every tab of the panel (`terminal_tab_views`). Each tab places itself absolutely
+   at its group's content rectangle (`content_rect`, the dock placeholder minus the bar
+   height the bar publishes into `terminal_bar_height` / `terminal_stage_bar_height`) and
+   is shown only while it is its group's focused tab (`group_active_tab_id`). Which group
+   a tab belongs to is `group_for(surface id, stage strip, grouped, in_stage)` — pure,
+   three tests, the same rule as `group_indices`. A crossing is now a style change, so
+   step 3's per-tab move cannot reach `TerminalView::drop`. `TabStrip`, `DockSet` and
+   `tab_info` are untouched: the store stays shared and the per-dock bars stay
+   projections of it.
    The projection reads `docked-groups` and `terminal_in_stage` *tracked* (2026-11-17), so
    flipping the setting at runtime or moving the panel into the stage re-partitions the
    layers by itself instead of waiting for an unrelated change.
@@ -91,6 +101,8 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    changes layer closes its shell. Two designs avoid it. Mount **one layer per tab**: each
    tab follows its dock's placeholder the way the editor and the terminal panel already do,
    with the tab bars staying per dock — smallest change to the model, one group store kept.
+   This is the design that landed on 2026-11-17, as one workbench-wide layer holding one
+   tab stack rather than a layer per tab: a bar belongs to a group and a view to a tab.
    Or give **each dock its own `TerminalPanelData`**, so a tab never crosses at all and a
    move becomes a transfer of the payload — that also retires the panel-order special case
    (step 4) and makes new-tab-in-this-dock natural. The stage's drop zone (2026-11-17)

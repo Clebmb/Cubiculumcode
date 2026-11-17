@@ -26,7 +26,6 @@ use super::{
     position::{PanelContainerPosition, PanelPosition},
     problem_view::problem_panel,
     source_control_view::source_control_panel,
-    terminal_view::terminal_panel,
 };
 use crate::{
     app::{clickable_icon_base, tooltip_label},

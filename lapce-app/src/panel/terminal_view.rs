@@ -4,7 +4,7 @@ use floem::{
     View, ViewId,
     action::show_context_menu,
     event::{Event, EventListener, EventPropagation},
-    kurbo::Size,
+    kurbo::{Rect, Size},
     menu::{Menu, MenuItem},
     reactive::{
         RwSignal, SignalGet, SignalUpdate, SignalWith, create_memo, create_rw_signal,
@@ -13,17 +13,19 @@ use floem::{
     views::{
         Decorators, container, dyn_stack, empty, label,
         scroll::{Thickness, VerticalScrollAsHorizontal, scroll},
-        stack, svg, tab,
+        stack, svg,
     },
 };
 use lapce_rpc::terminal::TermId;
 
+use super::data::PanelData;
 use super::kind::PanelKind;
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
     config::{color::LapceColor, icon::LapceIcons},
     debug::RunDebugMode,
+    id::TerminalTabId,
     listener::Listener,
     project::WorkspaceId,
     terminal::{
@@ -104,6 +106,101 @@ fn group_indices(
     (kept, focused)
 }
 
+/// The rectangle a group's tabs occupy: its dock placeholder minus the bar on top.
+///
+/// Pure so the placement is testable without a window. A slot that has not been measured
+/// yet, or one shorter than its bar, yields an empty rectangle, which hides the content
+/// instead of drawing it over the bar.
+fn content_rect(slot: Rect, bar_height: f64) -> Rect {
+    let bar_height = bar_height.max(0.0);
+    let height = (slot.height() - bar_height).max(0.0);
+    Rect::from_origin_size((slot.x0, slot.y0 + bar_height), (slot.width(), height))
+}
+
+/// Which dock group a surface belongs to.
+///
+/// Pure for the same reason. Grouping off means one group; while the whole terminal panel
+/// sits in the stage the primary group owns every tab, which is the state
+/// `sync_terminal_dock` records.
+fn group_for(
+    id: SurfaceId,
+    stage: &[SurfaceId],
+    grouped: bool,
+    in_stage: bool,
+) -> TerminalGroup {
+    if !grouped || in_stage {
+        TerminalGroup::Primary
+    } else if stage.contains(&id) {
+        TerminalGroup::Stage
+    } else {
+        TerminalGroup::Primary
+    }
+}
+
+/// The surface ids the workspace's stage strip holds, in strip order.
+fn stage_ids(window_tab_data: &WindowTabData, workspace: Option<WorkspaceId>) -> Vec<SurfaceId> {
+    match workspace {
+        Some(workspace) => window_tab_data.workspaces.with(|set| {
+            set.get(workspace)
+                .map(|workspace| {
+                    workspace
+                        .docks()
+                        .strip(Dock::Stage)
+                        .tabs()
+                        .iter()
+                        .map(|surface| surface.id())
+                        .collect()
+                })
+                .unwrap_or_default()
+        }),
+        None => Vec::new(),
+    }
+}
+
+/// The window rectangle a group's bar and content are placed in.
+///
+/// The primary group follows the dock placeholder, or the stage one while the whole
+/// terminal panel sits in the stage; the stage group is always the stage.
+fn slot_for(panel: &PanelData, group: TerminalGroup) -> Rect {
+    match group {
+        TerminalGroup::Stage => panel.terminal_stage_slot.get(),
+        _ => {
+            if panel.terminal_in_stage.get() {
+                panel.terminal_stage_slot.get()
+            } else {
+                panel.terminal_slot.get()
+            }
+        }
+    }
+}
+
+/// The group one tab belongs to, read reactively from the same inputs as `group_tabs`.
+fn tab_group(
+    window_tab_data: &WindowTabData,
+    workspace: Option<WorkspaceId>,
+    tab: &TerminalTabData,
+) -> TerminalGroup {
+    let grouped = window_tab_data.common.config.get().terminal.docked_groups;
+    let in_stage = window_tab_data.panel.terminal_in_stage.get();
+    let stage = if grouped && !in_stage {
+        stage_ids(window_tab_data, workspace)
+    } else {
+        Vec::new()
+    };
+    group_for(TerminalTabInfo::surface_id(tab), &stage, grouped, in_stage)
+}
+
+/// The tab a group shows, by identity. `None` when the group holds no tabs.
+fn group_active_tab_id(
+    window_tab_data: &WindowTabData,
+    terminal: &TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
+) -> Option<TerminalTabId> {
+    let (tabs, active) = group_tabs(window_tab_data, terminal, workspace, group);
+    tabs.get(active).map(|(_, tab)| tab.terminal_tab_id)
+}
+
 /// Project one layer's tabs out of the panel's tab list.
 ///
 /// `tab_info` stays authoritative for content and focus; the workspace's stage strip
@@ -143,22 +240,7 @@ fn group_tabs(
         };
     }
 
-    let stage: Vec<SurfaceId> = match workspace {
-        Some(workspace) => window_tab_data.workspaces.with(|set| {
-            set.get(workspace)
-                .map(|workspace| {
-                    workspace
-                        .docks()
-                        .strip(Dock::Stage)
-                        .tabs()
-                        .iter()
-                        .map(|surface| surface.id())
-                        .collect()
-                })
-                .unwrap_or_default()
-        }),
-        None => Vec::new(),
-    };
+    let stage = stage_ids(window_tab_data, workspace);
 
     terminal.tab_info.with(|info| {
         let ids: Vec<SurfaceId> = info
@@ -177,12 +259,10 @@ fn group_tabs(
 
 /// One terminal panel per workspace, all mounted, only the active one visible.
 ///
-/// `dyn_stack` keeps the view for an unchanged key, so a workspace switch is a style
-/// change and never rebuilds a terminal view (`TerminalView::drop` closes the PTY).
-pub fn terminal_panel(
-    window_tab_data: Rc<WindowTabData>,
-    group: TerminalGroup,
-) -> impl View {
+/// Every tab is mounted exactly once, inside `terminal_tab_views`. `dyn_stack` keeps the
+/// view for an unchanged key, so a workspace switch is a style change and never rebuilds a
+/// terminal view (`TerminalView::drop` closes the PTY).
+pub fn terminal_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let terminals = window_tab_data.terminals;
     let workspaces = window_tab_data.workspaces;
 
@@ -200,7 +280,7 @@ pub fn terminal_panel(
         |(workspace, _)| *workspace,
         move |(workspace, terminal)| {
             let window_tab_data = window_tab_data.clone();
-            terminal_panel_data_view(window_tab_data, terminal, workspace, group).style(
+            terminal_panel_data_view(window_tab_data, terminal, workspace).style(
                 move |s| {
                     let active = workspaces.with(|set| set.active_id());
                     let visible = match workspace {
@@ -220,20 +300,84 @@ fn terminal_panel_data_view(
     window_tab_data: Rc<WindowTabData>,
     terminal: TerminalPanelData,
     workspace: Option<WorkspaceId>,
-    group: TerminalGroup,
 ) -> impl View {
     let focus = window_tab_data.common.focus;
+    // Two bars and one tab stack, never one tree per group: a tab that changes groups is
+    // the same view at a different rectangle, so the crossing cannot drop its PTY.
     stack((
-        terminal_tab_header(window_tab_data.clone(), terminal.clone(), workspace, group),
-        terminal_tab_content(window_tab_data, terminal, workspace, group),
+        terminal_group_bar(
+            window_tab_data.clone(),
+            terminal.clone(),
+            workspace,
+            TerminalGroup::Primary,
+        ),
+        terminal_group_bar(
+            window_tab_data.clone(),
+            terminal.clone(),
+            workspace,
+            TerminalGroup::Stage,
+        ),
+        terminal_tab_views(window_tab_data, terminal, workspace),
     ))
     .on_event_cont(EventListener::PointerDown, move |_| {
         if focus.get_untracked() != Focus::Panel(PanelKind::Terminal) {
             focus.set(Focus::Panel(PanelKind::Terminal));
         }
     })
-    .style(|s| s.absolute().size_pct(100.0, 100.0).flex_col())
+    .style(|s| s.absolute().size_pct(100.0, 100.0).pointer_events_none())
     .debug_name("Terminal Panel")
+}
+
+/// The tab bar of one terminal group, placed over the dock rectangle it belongs to.
+///
+/// The bar is the only part of a group that is built per group; the tabs' views stay in
+/// one stack (`terminal_tab_views`). Its measured height is published so the content below
+/// it starts where the bar ends.
+fn terminal_group_bar(
+    window_tab_data: Rc<WindowTabData>,
+    terminal: TerminalPanelData,
+    workspace: Option<WorkspaceId>,
+    group: TerminalGroup,
+) -> impl View {
+    let panel = window_tab_data.panel.clone();
+    let origin = panel.workbench_origin;
+    let bar_height = match group {
+        TerminalGroup::Stage => panel.terminal_stage_bar_height,
+        _ => panel.terminal_bar_height,
+    };
+    let has_tabs = {
+        let group_tabs = GroupTabs {
+            window_tab_data: window_tab_data.clone(),
+            terminal: terminal.clone(),
+            workspace,
+            group,
+        };
+        create_memo(move |_| !group_tabs.get().0.is_empty())
+    };
+
+    container(terminal_tab_header(
+        window_tab_data,
+        terminal,
+        workspace,
+        group,
+    ))
+    .on_resize(move |rect| {
+        let height = rect.size().height as f32;
+        if bar_height.get_untracked() != height {
+            bar_height.set(height);
+        }
+    })
+    .style(move |s| {
+        let slot = slot_for(&panel, group);
+        let origin = origin.get();
+        let shown = group != TerminalGroup::Stage || has_tabs.get();
+        s.absolute()
+            .inset_left((slot.x0 - origin.x) as f32)
+            .inset_top((slot.y0 - origin.y) as f32)
+            .width(slot.width() as f32)
+            .pointer_events_auto()
+            .apply_if(!shown || slot.width() < 1.0, |s| s.hide())
+    })
 }
 
 fn terminal_tab_header(
@@ -663,33 +807,65 @@ fn terminal_tab_split(
     })
 }
 
-fn terminal_tab_content(
+/// Every tab of the panel, mounted once, each placed at its group's content rectangle.
+///
+/// This replaces one `tab()` per group. A tab that moved between groups used to be
+/// dropped by its old layer and created by the new one, and `TerminalView::drop` closes
+/// the shell — moving a tab killed it (roadmap invariant 1). Here the tab keeps its view
+/// and only its rectangle and visibility change.
+fn terminal_tab_views(
     window_tab_data: Rc<WindowTabData>,
     terminal: TerminalPanelData,
     workspace: Option<WorkspaceId>,
-    group: TerminalGroup,
 ) -> impl View {
-    let tabs = GroupTabs {
-        window_tab_data,
-        terminal: terminal.clone(),
-        workspace,
-        group,
-    };
-    tab(
-        {
-            let tabs = tabs.clone();
-            move || tabs.get().1
-        },
-        {
-            let tabs = tabs.clone();
-            move || tabs.get().0
+    let tab_info = terminal.tab_info;
+    let panel = window_tab_data.panel.clone();
+    let origin = panel.workbench_origin;
+
+    dyn_stack(
+        move || {
+            tab_info.with(|info| info.tabs.iter().cloned().collect::<Vec<_>>())
         },
         |(_, tab)| tab.terminal_tab_id,
         move |(tab_index, tab)| {
-            terminal_tab_split(terminal.clone(), tab, tab_index.get_untracked())
+            let placement_data = window_tab_data.clone();
+            let placement_terminal = terminal.clone();
+            let panel = panel.clone();
+            let tab_for_style = tab.clone();
+            container(terminal_tab_split(
+                terminal.clone(),
+                tab,
+                tab_index.get_untracked(),
+            ))
+            .style(move |s| {
+                let group = tab_group(&placement_data, workspace, &tab_for_style);
+                let focused = group_active_tab_id(
+                    &placement_data,
+                    &placement_terminal,
+                    workspace,
+                    group,
+                );
+                let visible = focused == Some(tab_for_style.terminal_tab_id);
+                let slot = slot_for(&panel, group);
+                let bar_height = match group {
+                    TerminalGroup::Stage => panel.terminal_stage_bar_height.get(),
+                    _ => panel.terminal_bar_height.get(),
+                };
+                let rect = content_rect(slot, bar_height as f64);
+                let origin = origin.get();
+                s.absolute()
+                    .inset_left((rect.x0 - origin.x) as f32)
+                    .inset_top((rect.y0 - origin.y) as f32)
+                    .width(rect.width() as f32)
+                    .height(rect.height() as f32)
+                    .pointer_events_auto()
+                    .apply_if(
+                        !visible || rect.width() < 1.0 || rect.height() < 1.0,
+                        |s| s.hide(),
+                    )
+            })
         },
     )
-    .style(|s| s.size_pct(100.0, 100.0))
 }
 
 fn tab_secondary_click(
@@ -719,8 +895,9 @@ fn tab_secondary_click(
 
 #[cfg(test)]
 mod tests {
-    use super::{group_indices, TerminalGroup};
+    use super::{content_rect, group_for, group_indices, TerminalGroup};
     use crate::surface::SurfaceId;
+    use floem::kurbo::Rect;
 
     fn ids(raw: &[u64]) -> Vec<SurfaceId> {
         raw.iter().map(|raw| SurfaceId::from_raw(*raw)).collect()
@@ -794,5 +971,47 @@ mod tests {
             group_indices(&tabs, &stage, TerminalGroup::Primary, 2, false),
             (vec![0, 1, 2], 2)
         );
+    }
+
+    #[test]
+    fn a_tab_is_a_stage_tab_only_while_grouping_is_on() {
+        let stage = ids(&[2, 3]);
+        let listed = ids(&[2])[0];
+        let unlisted = ids(&[1])[0];
+        assert_eq!(
+            group_for(listed, &stage, true, false),
+            TerminalGroup::Stage
+        );
+        // A stale stage record must not move a tab while grouping is off...
+        assert_eq!(
+            group_for(listed, &stage, false, false),
+            TerminalGroup::Primary
+        );
+        // ...nor while the whole panel sits in the stage, where primary owns every tab.
+        assert_eq!(
+            group_for(listed, &stage, true, true),
+            TerminalGroup::Primary
+        );
+        assert_eq!(
+            group_for(unlisted, &stage, true, false),
+            TerminalGroup::Primary
+        );
+    }
+
+    #[test]
+    fn tab_content_starts_below_the_bar() {
+        let slot = Rect::from_origin_size((10.0, 20.0), (300.0, 200.0));
+        let rect = content_rect(slot, 37.0);
+        assert_eq!((rect.x0, rect.y0), (10.0, 57.0));
+        assert_eq!((rect.width(), rect.height()), (300.0, 163.0));
+    }
+
+    #[test]
+    fn tab_content_never_goes_above_its_bar() {
+        // A slot shorter than the bar, or one that has not been measured yet, hides the
+        // content instead of drawing it over the bar.
+        let slot = Rect::from_origin_size((0.0, 0.0), (100.0, 20.0));
+        assert_eq!(content_rect(slot, 37.0).height(), 0.0);
+        assert_eq!(content_rect(Rect::ZERO, 0.0).height(), 0.0);
     }
 }
