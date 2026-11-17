@@ -4073,7 +4073,7 @@ impl WindowTabData {
     }
 
     /// Toggle a panel on one of the sides.
-    fn toggle_container_visual(&self, position: &PanelContainerPosition) {
+    pub(crate) fn toggle_container_visual(&self, position: &PanelContainerPosition) {
         let shown = !self.panel.is_container_shown(position, false);
         self.panel.set_shown(&position.first(), shown);
         self.panel.set_shown(&position.second(), shown);

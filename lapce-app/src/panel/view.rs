@@ -288,8 +288,10 @@ pub fn panel_container_view(
     let resize_drag_view = {
         let panel = panel.clone();
         let panel_size = panel.size;
+        let collapse = window_tab_data.clone();
         move |position: PanelContainerPosition| {
             panel.panel_info();
+            let collapse = collapse.clone();
             let view = empty();
             let view_id = view.id();
             let drag_start: RwSignal<Option<Point>> = create_rw_signal(None);
@@ -367,6 +369,17 @@ pub fn panel_container_view(
             })
             .on_event_stop(EventListener::PointerUp, move |_| {
                 drag_start.set(None);
+            })
+            // Roadmap 4.3: double-clicking the bottom divider collapses the dock. It goes
+            // through the same toggle as Ctrl+J, so focus leaves the hidden terminal and
+            // the saved layout records the collapse (`workspace_info` captures it).
+            .on_double_click(move |_| {
+                if position == PanelContainerPosition::Bottom {
+                    collapse.toggle_container_visual(&PanelContainerPosition::Bottom);
+                    EventPropagation::Stop
+                } else {
+                    EventPropagation::Continue
+                }
             })
             .style(move |s| {
                 let is_dragging = drag_start.get().is_some();
