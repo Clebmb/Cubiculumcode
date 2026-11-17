@@ -488,6 +488,7 @@ impl PanelData {
                 panels.len() - 1
             })
             .unwrap();
+        let remaining = self.panels.get_untracked();
         self.styles.update(|styles| {
             if let Some((_, current_position)) = current_position {
                 if let Some(new_index) = new_index_at_old_position {
@@ -499,6 +500,11 @@ impl PanelData {
             let style = styles.entry(*position).or_default();
             style.active = index;
             style.shown = true;
+
+            // A dock whose last panel just left has to collapse, not linger empty.
+            if let Some((_, current_position)) = current_position {
+                collapse_emptied_positions(&remaining, styles, current_position);
+            }
         });
 
         let db: Arc<LapceDb> = use_context().unwrap();
@@ -543,6 +549,42 @@ pub fn panel_position(
     None
 }
 
+/// Hide the positions of `position`'s container that hold no panel.
+///
+/// Roadmap 4.3: dropping the last tab out of a dock collapses it. Moving a panel used to
+/// leave the old position `shown` with an empty panel list, so the dock stayed open and
+/// empty — the state the right dock was left in after a panel was dragged back out of it.
+/// Hiding is per position rather than per container: the other half of the container can
+/// still hold panels, and the container only disappears once neither half is shown.
+///
+/// Returns the positions that were actually hidden, so a caller can tell a collapse from
+/// a no-op.
+pub fn collapse_emptied_positions(
+    order: &PanelOrder,
+    styles: &mut im::HashMap<PanelPosition, PanelStyle>,
+    position: PanelPosition,
+) -> Vec<PanelPosition> {
+    let is_empty = |position: PanelPosition| {
+        order
+            .get(&position)
+            .map(|panels| panels.is_empty())
+            .unwrap_or(true)
+    };
+
+    let mut hidden = Vec::new();
+    for position in [position, position.peer()] {
+        if !is_empty(position) {
+            continue;
+        }
+        let style = styles.entry(position).or_default();
+        if style.shown {
+            style.shown = false;
+            hidden.push(position);
+        }
+    }
+    hidden
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -552,6 +594,112 @@ mod tests {
         assert_eq!(right_dock_width_for_editor(250.0), MIN_EDITOR_DOCK_WIDTH);
         assert_eq!(right_dock_width_for_editor(320.0), 320.0);
         assert_eq!(right_dock_width_for_editor(480.0), 480.0);
+    }
+
+    fn shown_styles() -> im::HashMap<PanelPosition, PanelStyle> {
+        let mut styles = im::HashMap::new();
+        for position in [
+            PanelPosition::LeftTop,
+            PanelPosition::LeftBottom,
+            PanelPosition::BottomLeft,
+            PanelPosition::BottomRight,
+            PanelPosition::RightTop,
+            PanelPosition::RightBottom,
+        ] {
+            styles.insert(
+                position,
+                PanelStyle {
+                    shown: true,
+                    ..Default::default()
+                },
+            );
+        }
+        styles
+    }
+
+    #[test]
+    fn the_last_panel_leaving_a_dock_collapses_the_whole_dock() {
+        // The terminal was the right dock's only panel and has just moved to the bottom.
+        let mut order = PanelOrder::new();
+        order.insert(PanelPosition::RightTop, im::Vector::new());
+        let mut styles = shown_styles();
+
+        let hidden = collapse_emptied_positions(
+            &order,
+            &mut styles,
+            PanelPosition::RightTop,
+        );
+
+        assert_eq!(
+            hidden,
+            vec![PanelPosition::RightTop, PanelPosition::RightBottom],
+            "an empty dock must collapse instead of staying open"
+        );
+        assert!(!styles[&PanelPosition::RightTop].shown);
+        assert!(!styles[&PanelPosition::RightBottom].shown);
+        assert!(
+            styles[&PanelPosition::BottomLeft].shown,
+            "the receiving dock is untouched"
+        );
+    }
+
+    #[test]
+    fn a_dock_whose_other_half_still_holds_a_panel_stays_open() {
+        let mut order = PanelOrder::new();
+        order.insert(PanelPosition::RightTop, im::Vector::new());
+        order.insert(
+            PanelPosition::RightBottom,
+            im::vector![PanelKind::Search],
+        );
+        let mut styles = shown_styles();
+
+        let hidden = collapse_emptied_positions(
+            &order,
+            &mut styles,
+            PanelPosition::RightTop,
+        );
+
+        assert_eq!(hidden, vec![PanelPosition::RightTop]);
+        assert!(!styles[&PanelPosition::RightTop].shown);
+        assert!(
+            styles[&PanelPosition::RightBottom].shown,
+            "a sibling panel keeps the dock up"
+        );
+    }
+
+    #[test]
+    fn a_position_that_still_holds_panels_is_left_shown() {
+        let mut order = PanelOrder::new();
+        order.insert(
+            PanelPosition::LeftTop,
+            im::vector![PanelKind::Projects, PanelKind::FileExplorer],
+        );
+        order.insert(PanelPosition::LeftBottom, im::Vector::new());
+        let mut styles = shown_styles();
+
+        let hidden = collapse_emptied_positions(
+            &order,
+            &mut styles,
+            PanelPosition::LeftTop,
+        );
+
+        assert_eq!(
+            hidden,
+            vec![PanelPosition::LeftBottom],
+            "only the empty half is hidden"
+        );
+        assert!(styles[&PanelPosition::LeftTop].shown);
+    }
+
+    #[test]
+    fn collapsing_an_already_collapsed_dock_reports_nothing() {
+        let order = PanelOrder::new();
+        let mut styles = im::HashMap::new();
+
+        assert!(collapse_emptied_positions(&order, &mut styles, PanelPosition::BottomLeft)
+            .is_empty());
+        assert!(collapse_emptied_positions(&order, &mut styles, PanelPosition::BottomLeft)
+            .is_empty());
     }
 }
 
