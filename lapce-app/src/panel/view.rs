@@ -224,11 +224,10 @@ pub fn panel_container_view(
             .unwrap_or(false)
     };
     let drop_view = {
-        let panel = panel.clone();
         let window_tab_data = window_tab_data.clone();
         move |position: PanelPosition| {
-            let panel = panel.clone();
             let window_tab_data = window_tab_data.clone();
+            let dropped = window_tab_data.clone();
             let dragging_over = create_rw_signal(false);
             empty()
                 .on_event(EventListener::DragEnter, move |_| {
@@ -265,13 +264,10 @@ pub fn panel_container_view(
                     if let Some(DragContent::Panel(kind)) = dragging.get_untracked()
                     {
                         dragging_over.set(false);
-                        panel.move_panel_to_position(kind, &position);
-                        if kind == PanelKind::Terminal {
-                            // A dropped terminal group is no longer in the stage, and the
-                            // workspace's surface record has to follow it into the new dock.
-                            window_tab_data.panel.terminal_in_stage.set(false);
-                            window_tab_data.sync_terminal_dock();
-                        }
+                        // One path for every way a panel changes dock: the drop has to
+                        // clear `terminal_in_stage` and move the workspace's surface
+                        // record too, exactly like the panel menus do.
+                        dropped.move_panel_to_dock(kind, &position);
                         EventPropagation::Stop
                     } else {
                         EventPropagation::Continue

@@ -108,10 +108,14 @@ fn group_tabs(
     workspace: Option<WorkspaceId>,
     group: TerminalGroup,
 ) -> (im::Vector<(RwSignal<usize>, TerminalTabData)>, usize) {
+    // Tracked on purpose: this projection is read from a memo and from the tab strip's
+    // render closure, so flipping `[terminal] docked-groups` at runtime (or moving the
+    // panel into the stage) has to re-partition the layers by itself instead of waiting
+    // for an unrelated signal to change.
     let docked = window_tab_data
         .common
         .config
-        .get_untracked()
+        .get()
         .terminal
         .docked_groups;
     if !docked || group == TerminalGroup::All {
@@ -122,7 +126,7 @@ fn group_tabs(
     // the stage strip. The stage layer is hidden in that case, so it must stay empty —
     // two layers listing the same tab would mount its terminal view twice — and the
     // primary layer takes the whole list.
-    if window_tab_data.panel.terminal_in_stage.get_untracked() {
+    if window_tab_data.panel.terminal_in_stage.get() {
         return match group {
             TerminalGroup::Primary => {
                 terminal.tab_info.with(|info| (info.tabs.clone(), info.active))
