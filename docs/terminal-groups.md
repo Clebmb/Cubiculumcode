@@ -78,6 +78,15 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    the stage, and a saved `stage` record is only written in that same state. So the stage
    layer cannot show a second group yet; it needs step 3's per-tab moves, which need the
    mount-once crossing below.
+   The crossing is a real kill, not a cosmetic remount: `terminal/view.rs` ends with
+   `impl Drop for TerminalView { self.proxy.terminal_close(self.term_id) }`, so a tab that
+   changes layer closes its shell. Two designs avoid it. Mount **one layer per tab**: each
+   tab follows its dock's placeholder the way the editor and the terminal panel already do,
+   with the tab bars staying per dock — smallest change to the model, one group store kept.
+   Or give **each dock its own `TerminalPanelData`**, so a tab never crosses at all and a
+   move becomes a transfer of the payload — that also retires the panel-order special case
+   (step 4) and makes new-tab-in-this-dock natural. The stage's drop zone (2026-11-17)
+   moves the whole group only, so it does not cross a tab.
 3. **Drag payload.** Add `DragContent::Surface(SurfaceId)` so a terminal tab drags as
    itself; drop targets call `DockSet::move_surface`. Keep `DragContent::Panel` for
    panel icons. Remove the sole-tab guard from `d45cc486`.
