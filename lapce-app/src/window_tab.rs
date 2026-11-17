@@ -188,9 +188,20 @@ use crate::surface::{BottomScope, Dock, Surface, SurfaceId, SurfaceKind};
 
 const FIRST_RUN_WELCOME: &str = "Welcome to Pentacode.
 
-This terminal starts in your home directory.
-Open a folder to start a project; each project keeps its own
-workspaces, terminals, and saved layout.
+This terminal starts in your home directory. Open a folder to start a
+project; each project keeps its own workspaces, terminals and layout.
+
+  Ctrl+`               focus the terminal
+  Ctrl+Shift+`         new terminal in a new workspace
+  Ctrl+J               toggle the bottom dock
+  Ctrl+Alt+B           toggle the right dock
+  Ctrl+Shift+B         toggle the rail
+  Ctrl+1..9            switch workspace
+  Ctrl+Alt+1..9        switch project
+  Ctrl+Shift+A         jump to a terminal waiting for you
+
+Run your agents (claude, codex, freebuff, aider) in these terminals.
+The tab pill shows running, waiting, done or exited.
 ";
 
 /// A welcome belongs only to the first, path-less launch. A later launch has

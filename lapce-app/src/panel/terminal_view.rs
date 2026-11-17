@@ -21,7 +21,7 @@ use lapce_rpc::terminal::TermId;
 use super::kind::PanelKind;
 use crate::{
     app::clickable_icon,
-    command::{InternalCommand, LapceWorkbenchCommand},
+    command::InternalCommand,
     config::{color::LapceColor, icon::LapceIcons},
     debug::RunDebugMode,
     listener::Listener,
@@ -97,13 +97,13 @@ fn terminal_tab_header(
     let config = window_tab_data.common.config;
     let focus = window_tab_data.common.focus;
     let dragging = window_tab_data.common.dragging;
+    let internal_command = terminal.common.internal_command;
     let active_index = move || terminal.tab_info.with(|info| info.active);
     let tab_info = terminal.tab_info;
     let header_width = create_rw_signal(0.0);
     let header_height = create_rw_signal(0.0);
     let icon_width = create_rw_signal(0.0);
     let scroll_size = create_rw_signal(Size::ZERO);
-    let workbench_command = window_tab_data.common.workbench_command;
     let panel_close = window_tab_data.clone();
 
     stack((
@@ -373,7 +373,12 @@ fn terminal_tab_header(
         container(clickable_icon(
             || LapceIcons::ADD,
             move || {
-                workbench_command.send(LapceWorkbenchCommand::NewWorkspace);
+                // Roadmap invariant 3: a dock's `+` opens a terminal in the workspace it
+                // sits in. This used to create a whole new workspace, which swapped the
+                // dock out from under the button.
+                internal_command.send(InternalCommand::NewTerminal {
+                    profile: config.get_untracked().terminal.get_default_profile(),
+                });
             },
             || false,
             || false,

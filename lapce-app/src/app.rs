@@ -1216,8 +1216,13 @@ fn editor_tab_header(
                     clickable_icon(
                         || LapceIcons::ADD,
                         move || {
-                            workbench_command
-                                .send(LapceWorkbenchCommand::NewWorkspace);
+                            // A dock's `+` opens a terminal here (roadmap invariant 3).
+                            internal_command.send(InternalCommand::NewTerminal {
+                                profile: config
+                                    .get_untracked()
+                                    .terminal
+                                    .get_default_profile(),
+                            });
                         },
                         || false,
                         || false,
