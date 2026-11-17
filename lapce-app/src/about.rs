@@ -101,10 +101,9 @@ pub fn about_popup(window_tab_data: Rc<WindowTabData>) -> impl View {
 
     exclusive_popup(window_tab_data, about_data.visible, move || {
         stack((
-            svg(move || (config.get()).logo_svg()).style(move |s| {
-                s.size(logo_size, logo_size)
-                    .color(config.get().color(LapceColor::EDITOR_FOREGROUND))
-            }),
+            // The mark carries its own accent fill, so it must not be tinted to the
+            // foreground colour the way the monochrome UI icons are.
+            svg(move || (config.get()).logo_svg()).style(move |s| s.size(logo_size, logo_size)),
             label(|| "Cubiculumcode".to_string()).style(move |s| {
                 s.font_bold()
                     .margin_top(10.0)

@@ -48,7 +48,7 @@ use floem::{
         scroll::{PropagatePointerWheel, VerticalScrollAsHorizontal, scroll},
         stack, svg, tab, text, tooltip, virtual_stack,
     },
-    window::{ResizeDirection, WindowConfig, WindowId},
+    window::{Icon, ResizeDirection, WindowConfig, WindowId},
 };
 use lapce_core::{
     command::{EditCommand, FocusCommand},
@@ -207,9 +207,13 @@ impl AppData {
     }
 
     fn default_window_config(&self) -> WindowConfig {
-        WindowConfig::default()
+        let config = WindowConfig::default()
             .apply_default_theme(false)
-            .title("Cubiculumcode")
+            .title("Cubiculumcode");
+        match window_icon() {
+            Some(icon) => config.window_icon(icon),
+            None => config,
+        }
     }
 
     pub fn new_window(&self, folder: Option<PathBuf>) {
@@ -4405,6 +4409,17 @@ fn window(window_data: WindowData) -> impl View {
     })
     .style(|s| s.size_full())
     .debug_name("Window")
+}
+
+/// The icon the running window and the taskbar show. The packaged `.ico`/`.icns` cover the
+/// installers and bundles; this decodes the same shipped PNG at window creation so the
+/// artwork has a single source of truth.
+const WINDOW_ICON_PNG: &[u8] = include_bytes!("../../extra/images/logo.png");
+
+fn window_icon() -> Option<Icon> {
+    let image = image::load_from_memory(WINDOW_ICON_PNG).ok()?.into_rgba8();
+    let (width, height) = image.dimensions();
+    Icon::from_rgba(image.into_raw(), width, height).ok()
 }
 
 pub fn launch() {

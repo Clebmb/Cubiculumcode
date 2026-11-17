@@ -1,27 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Cubiculumcode logo - pentagon">
-  <defs>
-    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="90" y1="60" x2="430" y2="470">
-      <stop offset="0" stop-color="#4a88e6"/>
-      <stop offset="0.5" stop-color="#1d5fc4"/>
-      <stop offset="1" stop-color="#154a9f"/>
-    </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
-      <feOffset in="blur" dx="0" dy="9" result="off"/>
-      <feFlood flood-color="#0a2a5e" flood-opacity="0.38"/>
-      <feComposite in2="off" operator="in" result="shadowColor"/>
-      <feMerge><feMergeNode in="shadowColor"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#fff"/>
-      <g transform="translate(-12 0)" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M222 372 V196 H262 A50 50 0 0 1 262 296 H222" stroke-width="30"/>
-        <path d="M272 372 H334" stroke-width="26"/>
-      </g>
-    </mask>
-  </defs>
-  <g filter="url(#shadow)">
-    <polygon mask="url(#cut)" fill="url(#g)" stroke="url(#g)" stroke-width="36" stroke-linejoin="round"
-      points="256,76 450.5,217.3 376.2,445.7 135.8,445.7 61.5,217.3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="240" height="200" role="img" aria-label="CC Logo">
+  <g fill="#1d5fc4">
+    <!-- First C / Chevron -->
+    <path d="M17 50 L44 14 L66 14 L57 26 L50 26 L32 50 L50 74 L57 74 L66 86 L44 86 Z" />
+    <!-- Second C / Chevron -->
+    <path d="M54 50 L81 14 L103 14 L94 26 L87 26 L69 50 L87 74 L94 74 L103 86 L81 86 Z" />
   </g>
 </svg>
