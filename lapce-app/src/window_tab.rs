@@ -2585,7 +2585,13 @@ impl WindowTabData {
                 {
                     let release = release.clone();
                     let update_in_progress = self.update_in_progress;
-                    if release.version != *meta::VERSION {
+                    let has_update = crate::update::update_version(
+                        &release,
+                        meta::VERSION,
+                        meta::RELEASE,
+                    )
+                    .is_some();
+                    if has_update {
                         if let Ok(process_path) = env::current_exe() {
                             update_in_progress.set(true);
                             let send = create_ext_action(

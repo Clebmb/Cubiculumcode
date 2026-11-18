@@ -314,16 +314,9 @@ fn right(
     config: ReadSignal<Arc<LapceConfig>>,
 ) -> impl View {
     let latest_version = create_memo(move |_| {
-        let latest_release = latest_release.get();
-        let latest_version =
-            latest_release.as_ref().as_ref().map(|r| r.version.clone());
-        if latest_version.is_some()
-            && latest_version.as_deref() != Some(meta::VERSION)
-        {
-            latest_version
-        } else {
-            None
-        }
+        latest_release.get().as_ref().as_ref().and_then(|release| {
+            crate::update::update_version(release, meta::VERSION, meta::RELEASE)
+        })
     });
 
     let has_update = move || latest_version.with(|v| v.is_some());

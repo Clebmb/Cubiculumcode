@@ -24,6 +24,64 @@ pub struct ReleaseAsset {
 /// have installed a different product over this one.
 const UPDATE_CHANNEL: Option<&str> = None;
 
+/// The version a release installs, derived from its tag.
+///
+/// A nightly release has no version tag, only a commit, so its version is the
+/// package version plus that commit. `get(..7)` keeps a short or empty
+/// `target_commitish` from panicking the updater thread.
+fn release_version(tag_name: &str, target_commitish: &str) -> String {
+    match tag_name {
+        "nightly" => format!(
+            "{}+Nightly.{}",
+            env!("CARGO_PKG_VERSION"),
+            target_commitish.get(..7).unwrap_or(target_commitish)
+        ),
+        _ => tag_name.strip_prefix('v').unwrap_or(tag_name).to_owned(),
+    }
+}
+
+/// The version to offer when `release` is a build this one should move to.
+///
+/// Both callers used to answer this with string inequality against
+/// `meta::VERSION`, so an *older* release counted as an update and a nightly
+/// release counted as an update over a stable build of the same version. A
+/// release is an update only when it belongs to this build's channel and sorts
+/// above the running version; a debug build never updates itself.
+pub fn update_version(
+    release: &ReleaseInfo,
+    current: &str,
+    channel: meta::ReleaseType,
+) -> Option<String> {
+    let nightly_channel = match channel {
+        meta::ReleaseType::Debug => return None,
+        meta::ReleaseType::Stable => false,
+        meta::ReleaseType::Nightly => true,
+    };
+    if release.version.contains("+Nightly.") != nightly_channel {
+        return None;
+    }
+    if release.version == current {
+        return None;
+    }
+    if nightly_channel {
+        // Two nightlies share a base version and differ only by commit, which
+        // semver precedence ignores, so inequality is the whole test.
+        return Some(release.version.clone());
+    }
+    let newer = match (
+        semver::Version::parse(&release.version),
+        semver::Version::parse(current),
+    ) {
+        (Ok(release), Ok(current)) => {
+            release.cmp_precedence(&current) == std::cmp::Ordering::Greater
+        }
+        // A tag that is not a version cannot be ordered; only equality can be
+        // decided, and that was ruled out above.
+        _ => false,
+    };
+    newer.then(|| release.version.clone())
+}
+
 pub fn get_latest_release() -> Result<ReleaseInfo> {
     let Some(_channel) = UPDATE_CHANNEL else {
         return Err(anyhow!("no update channel configured"));
@@ -45,18 +103,8 @@ pub fn get_latest_release() -> Result<ReleaseInfo> {
     }
     let mut release: ReleaseInfo = serde_json::from_str(&resp.text()?)?;
 
-    release.version = match release.tag_name.as_str() {
-        "nightly" => format!(
-            "{}+Nightly.{}",
-            env!("CARGO_PKG_VERSION"),
-            &release.target_commitish[..7]
-        ),
-        _ => release
-            .tag_name
-            .strip_prefix('v')
-            .unwrap_or(&release.tag_name)
-            .to_owned(),
-    };
+    let version = release_version(&release.tag_name, &release.target_commitish);
+    release.version = version;
 
     Ok(release)
 }
@@ -280,5 +328,93 @@ mod tests {
             "Cubiculumcode-windows-portable.zip"
         );
         assert!(release_asset_name("linux", "sparc", false).is_err());
+    }
+
+    fn release(tag: &str, commit: &str) -> ReleaseInfo {
+        ReleaseInfo {
+            tag_name: tag.to_owned(),
+            target_commitish: commit.to_owned(),
+            assets: Vec::new(),
+            version: release_version(tag, commit),
+        }
+    }
+
+    fn nightly(commit: &str) -> String {
+        format!("{}+Nightly.{commit}", env!("CARGO_PKG_VERSION"))
+    }
+
+    #[test]
+    fn a_stable_release_is_an_update_only_when_it_is_newer() {
+        let newer = release("v0.4.1", "abc1234");
+        assert_eq!(
+            update_version(&newer, "0.4.0", meta::ReleaseType::Stable)
+                .as_deref(),
+            Some("0.4.1")
+        );
+
+        let same = release("v0.4.0", "abc1234");
+        assert_eq!(
+            update_version(&same, "0.4.0", meta::ReleaseType::Stable),
+            None
+        );
+
+        // The old string comparison offered an update to an older release.
+        let older = release("v0.3.9", "abc1234");
+        assert_eq!(
+            update_version(&older, "0.4.0", meta::ReleaseType::Stable),
+            None
+        );
+    }
+
+    #[test]
+    fn a_nightly_release_is_not_an_update_for_a_stable_build() {
+        let nightly_release = release("nightly", "abcdef1234");
+        assert_eq!(
+            update_version(&nightly_release, "0.4.0", meta::ReleaseType::Stable),
+            None
+        );
+    }
+
+    #[test]
+    fn a_nightly_build_updates_to_a_different_commit() {
+        let nightly_release = release("nightly", "bbbbbbb");
+        assert_eq!(
+            update_version(
+                &nightly_release,
+                &nightly("aaaaaaa"),
+                meta::ReleaseType::Nightly
+            )
+            .as_deref(),
+            Some(nightly("bbbbbbb").as_str())
+        );
+        assert_eq!(
+            update_version(
+                &nightly_release,
+                &nightly("bbbbbbb"),
+                meta::ReleaseType::Nightly
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_debug_build_never_offers_an_update() {
+        let newer = release("v9.9.9", "abc1234");
+        assert_eq!(
+            update_version(&newer, "0.4.0", meta::ReleaseType::Debug),
+            None
+        );
+    }
+
+    #[test]
+    fn release_version_names_a_nightly_by_its_commit() {
+        assert_eq!(release_version("v1.2.3", "abc1234"), "1.2.3");
+        assert_eq!(
+            release_version("nightly", "abcdef1234"),
+            format!("{}+Nightly.abcdef1", env!("CARGO_PKG_VERSION"))
+        );
+        // A short commit used to be sliced out of range and panic.
+        assert_eq!(release_version("nightly", "abc"), nightly("abc"));
+        assert_eq!(release_version("nightly", ""), nightly(""));
     }
 }
