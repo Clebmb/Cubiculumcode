@@ -2373,25 +2373,13 @@ impl WindowTabData {
             NextWorkspace => self.cycle_workspace(true),
             PreviousWorkspace => self.cycle_workspace(false),
             MoveEditorRight => {
-                if !self
-                    .panel
-                    .is_container_shown(&PanelContainerPosition::Right, false)
-                {
-                    self.panel
-                        .toggle_container_visual(&PanelContainerPosition::Right);
-                }
-                self.panel.size.update(|size| {
-                    size.right = crate::panel::data::right_dock_width_for_editor(
-                        size.right,
-                    );
-                });
-                self.panel.editor_in_right.set(true);
+                self.move_editor_to_dock(Dock::Right);
             }
             ToggleFilesOpenRight => {
                 self.panel.files_open_right.update(|on| *on = !*on);
             }
             MoveEditorStage => {
-                self.panel.editor_in_right.set(false);
+                self.move_editor_to_dock(Dock::Stage);
             }
             MoveTerminalStage => {
                 self.move_terminal_to_stage();
@@ -4174,6 +4162,38 @@ impl WindowTabData {
         self.common.focus.set(Focus::Panel(PanelKind::Terminal));
         self.sync_terminal_dock();
         self.capture_active_layout();
+    }
+
+    /// Move the editor area to `dock` — the drop a `DragContent::EditorTab` carries.
+    ///
+    /// The editor split is mounted once in the workbench and follows a placeholder, so a
+    /// move is a style change: the file keeps its buffer, cursor and scroll position.
+    /// Only the stage and the right dock have an editor placeholder (roadmap 4.3), so a
+    /// drop on the bottom dock or the rail is refused and the tab stays put. A right dock
+    /// too narrow to read in is grown rather than refused, the rule the palette command has
+    /// always used.
+    pub(crate) fn move_editor_to_dock(&self, dock: Dock) -> bool {
+        if !crate::panel::data::editor_dock_accepted(dock) {
+            tracing::debug!("panel-drag: editor drop refused dock={dock:?}");
+            return false;
+        }
+        if dock == Dock::Right {
+            if !self
+                .panel
+                .is_container_shown(&PanelContainerPosition::Right, false)
+            {
+                self.panel
+                    .toggle_container_visual(&PanelContainerPosition::Right);
+            }
+            self.panel.size.update(|size| {
+                size.right =
+                    crate::panel::data::right_dock_width_for_editor(size.right);
+            });
+            self.panel.editor_in_right.set(true);
+        } else {
+            self.panel.editor_in_right.set(false);
+        }
+        true
     }
 
     pub(crate) fn move_panel_to_dock(

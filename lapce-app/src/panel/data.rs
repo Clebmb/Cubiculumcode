@@ -553,6 +553,16 @@ pub fn right_dock_width_for_editor(current: f64) -> f64 {
     current.max(MIN_EDITOR_DOCK_WIDTH)
 }
 
+/// Whether a dock can host the editor area.
+///
+/// The editor split is mounted once and follows a placeholder, and there is one of those
+/// in the stage and in the right dock only. Those are therefore the docks a dragged file
+/// tab can be dropped on; the bottom dock and the rail have no editor placeholder, so a
+/// drop there is refused rather than recorded somewhere nothing draws.
+pub fn editor_dock_accepted(dock: Dock) -> bool {
+    matches!(dock, Dock::Stage | Dock::Right)
+}
+
 pub fn panel_position(
     order: &PanelOrder,
     kind: &PanelKind,
@@ -611,6 +621,15 @@ mod tests {
         assert_eq!(right_dock_width_for_editor(250.0), MIN_EDITOR_DOCK_WIDTH);
         assert_eq!(right_dock_width_for_editor(320.0), 320.0);
         assert_eq!(right_dock_width_for_editor(480.0), 480.0);
+    }
+
+    #[test]
+    fn only_the_stage_and_the_right_dock_take_an_editor() {
+        assert!(editor_dock_accepted(Dock::Stage));
+        assert!(editor_dock_accepted(Dock::Right));
+        // No editor placeholder lives in these, so a file tab dropped on one is refused.
+        assert!(!editor_dock_accepted(Dock::Bottom));
+        assert!(!editor_dock_accepted(Dock::Rail));
     }
 
     fn shown_styles() -> im::HashMap<PanelPosition, PanelStyle> {

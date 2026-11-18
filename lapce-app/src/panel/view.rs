@@ -212,26 +212,29 @@ impl PanelBuilder {
 ///
 /// Until now the stage could only be reached from the palette's `Move Terminal to Stage`;
 /// dragging the terminal tab or its panel icon there did nothing, because the three panel
-/// containers are the only drop zones. Nothing but a terminal panel is taken here, and any
-/// other drag continues to the layers below, so clicking in the stage and dropping a file
-/// on a terminal behave exactly as before. The result is the same as the palette command —
-/// the group goes below the editor, and the shells keep running.
+/// containers are the only drop zones. Two payloads are taken: a terminal group, which
+/// goes below the editor with its shells running, and a file tab, which moves the editor
+/// area here with its buffer, cursor and scroll position. Any other drag continues to the
+/// layers below, so clicking in the stage and dropping a file on a terminal behave exactly
+/// as before.
 pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
     let dragging = window_tab_data.common.dragging;
     let config = window_tab_data.common.config;
     let dragging_over = create_rw_signal(false);
-    let is_dragging_terminal = move || {
+    let accepts_drop = move || {
         dragging.with(|dragging| {
             matches!(
                 dragging,
-                Some(DragContent::Panel(PanelKind::Terminal)) | Some(DragContent::Surface(_))
+                Some(DragContent::Panel(PanelKind::Terminal))
+                    | Some(DragContent::Surface(_))
+                    | Some(DragContent::EditorTab(_))
             )
         })
     };
 
     empty()
         .on_event(EventListener::DragEnter, move |_| {
-            if is_dragging_terminal() {
+            if accepts_drop() {
                 dragging_over.set(true);
                 EventPropagation::Stop
             } else {
@@ -239,7 +242,7 @@ pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
             }
         })
         .on_event(EventListener::DragLeave, move |_| {
-            if is_dragging_terminal() {
+            if accepts_drop() {
                 dragging_over.set(false);
                 EventPropagation::Stop
             } else {
@@ -247,7 +250,7 @@ pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
             }
         })
         .on_event(EventListener::Drop, move |_| {
-            if !is_dragging_terminal() {
+            if !accepts_drop() {
                 return EventPropagation::Continue;
             }
             dragging_over.set(false);
@@ -258,6 +261,12 @@ pub fn stage_drop_zone(window_tab_data: Rc<WindowTabData>) -> impl View {
                     tracing::debug!("panel-drag: Drop stage surface={}", id.raw());
                     window_tab_data
                         .move_terminal_tab_to_dock(id, crate::surface::Dock::Stage);
+                }
+                // A file tab: the editor area comes here, the same result as `Move Editor
+                // to Stage`. The split is mounted once, so the file keeps its state.
+                Some(DragContent::EditorTab(_)) => {
+                    tracing::debug!("panel-drag: Drop stage editor tab");
+                    window_tab_data.move_editor_to_dock(crate::surface::Dock::Stage);
                 }
                 _ => {
                     tracing::debug!("panel-drag: Drop stage group");
@@ -289,25 +298,33 @@ pub fn panel_container_view(
     let dragging = window_tab_data.common.dragging;
     let current_size = create_rw_signal(Size::ZERO);
     let available_size = window_tab_data.panel.available_size;
-    let is_dragging_panel = move || {
-        dragging
-            .with(|d| d.as_ref().map(|d| d.is_panel()))
-            .unwrap_or(false)
-    };
     let drop_view = {
         let window_tab_data = window_tab_data.clone();
         move |position: PanelPosition| {
             let window_tab_data = window_tab_data.clone();
             let dropped = window_tab_data.clone();
             let dragging_over = create_rw_signal(false);
+            let drop_dock = position.dock();
+            // A panel or a single surface re-docks here. A file tab only where the editor
+            // area has a placeholder of its own — the stage and the right dock — so the
+            // bottom dock and the rail leave that drag to whatever is under them.
+            let accepts_drop = move || {
+                dragging.with(|d| match d.as_ref() {
+                    Some(drag) if drag.is_panel() => true,
+                    Some(DragContent::EditorTab(_)) => {
+                        crate::panel::data::editor_dock_accepted(drop_dock)
+                    }
+                    _ => false,
+                })
+            };
             empty()
                 .on_event(EventListener::DragEnter, move |_| {
                     tracing::debug!(
                         "panel-drag: DragEnter {:?} panel_drag={}",
                         position,
-                        is_dragging_panel(),
+                        accepts_drop(),
                     );
-                    if is_dragging_panel() {
+                    if accepts_drop() {
                         dragging_over.set(true);
                         EventPropagation::Stop
                     } else {
@@ -315,7 +332,7 @@ pub fn panel_container_view(
                     }
                 })
                 .on_event(EventListener::DragLeave, move |_| {
-                    if is_dragging_panel() {
+                    if accepts_drop() {
                         dragging_over.set(false);
                         EventPropagation::Stop
                     } else {
@@ -350,6 +367,17 @@ pub fn panel_container_view(
                             // record too, exactly like the panel menus do.
                             dropped.move_panel_to_dock(kind, &position);
                             EventPropagation::Stop
+                        }
+                        // A file tab, moved as the editor area rather than as one tab:
+                        // the split is mounted once, so the file keeps its buffer, cursor
+                        // and scroll when it lands in the other dock.
+                        Some(DragContent::EditorTab(_)) => {
+                            dragging_over.set(false);
+                            if dropped.move_editor_to_dock(drop_dock) {
+                                EventPropagation::Stop
+                            } else {
+                                EventPropagation::Continue
+                            }
                         }
                         _ => EventPropagation::Continue,
                     }
@@ -517,11 +545,21 @@ pub fn panel_container_view(
         resize_drag_view(position),
         stack((drop_view(position.first()), drop_view(position.second()))).style(
             move |s| {
-                let is_dragging_panel = is_dragging_panel();
+                // The drop layer stays inert until a payload it can take is in flight: a
+                // panel or single surface here, or a file tab where the editor area has a
+                // placeholder (the right dock, the stage). Otherwise it would swallow
+                // every other drag crossing the dock.
+                let takes_drag = dragging.with(|d| match d.as_ref() {
+                    Some(drag) if drag.is_panel() => true,
+                    Some(DragContent::EditorTab(_)) => {
+                        crate::panel::data::editor_dock_accepted(position.dock())
+                    }
+                    _ => false,
+                });
                 s.absolute()
                     .size_pct(100.0, 100.0)
                     .apply_if(!is_bottom, |s| s.flex_col())
-                    .apply_if(!is_dragging_panel, |s| s.pointer_events_none())
+                    .apply_if(!takes_drag, |s| s.pointer_events_none())
             },
         ),
     ))

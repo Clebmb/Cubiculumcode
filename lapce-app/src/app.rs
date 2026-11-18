@@ -719,6 +719,8 @@ fn editor_tab_header(
     let config = window_tab_data.common.config;
     let internal_command = window_tab_data.common.internal_command;
     let workbench_command = window_tab_data.common.workbench_command;
+    // The window-wide drag payload, so the dock drop zones can take a file tab.
+    let window_dragging = window_tab_data.common.dragging;
     let editor_tab_id =
         editor_tab.with_untracked(|editor_tab| editor_tab.editor_tab_id);
 
@@ -785,6 +787,7 @@ fn editor_tab_header(
         let child_for_close = child.clone();
         let child_for_mouse_close = child.clone();
         let child_for_mouse_close_2 = child.clone();
+        let child_for_drag = child.clone();
         let main_split = main_split.clone();
         let plugin = plugin.clone();
         let child_view = {
@@ -973,9 +976,18 @@ fn editor_tab_header(
                 })
                 .on_event_stop(EventListener::DragStart, move |_| {
                     dragging.set(Some((i, editor_tab_id)));
+                    // Also a dock payload: a file tab released on the right dock or the
+                    // stage moves the editor area there, buffer and cursor intact. The
+                    // tab bar's own reorder drop consumes the drag first, so a reorder
+                    // never reaches a dock.
+                    window_dragging
+                        .set(Some(crate::window_tab::DragContent::EditorTab(
+                            child_for_drag.clone(),
+                        )));
                 })
                 .on_event_stop(EventListener::DragEnd, move |_| {
                     dragging.set(None);
+                    window_dragging.set(None);
                 })
                 .on_resize(move |rect| {
                     header_content_size.set(rect.size());
