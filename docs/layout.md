@@ -50,6 +50,17 @@ panel's bottom margin, and nothing else. No view is created or disposed.
   panel's inset under `StageOnly` follows a resized right dock.
 - `StageOnly` must match today's layout exactly, so the existing screen is the reference.
 
+## Collapsed dock
+
+The bottom dock does not collapse to zero height. `panel::data::bottom_reserved_height` reserves
+`BOTTOM_STRIP_HEIGHT` (26 px) whenever the container is hidden — a maximized flag left behind by
+the collapse does not reserve the window — and the stage reserve and the right column both follow
+that number, so the strip never covers the terminal above it. `app.rs::bottom_strip` draws the
+strip in that band: the panel background, a top border, and a terminal button in its right corner
+that runs `toggle_container_visual(Bottom)` — the same toggle as `Ctrl+J` and the double click on
+the top edge, so the dock returns with its panels, its tabs and its stored height. Not observed in
+a running window.
+
 ## Why not the alternatives
 
 | Option | Verdict |

@@ -2607,6 +2607,41 @@ fn terminal_layer_content(window_tab_data: Rc<WindowTabData>) -> impl View {
     crate::panel::terminal_view::terminal_panel(window_tab_data)
 }
 
+/// The strip that stands in for a collapsed bottom dock (roadmap 4.3).
+///
+/// A hidden dock used to draw nothing at all, so the mouse had no way back to it: the
+/// keyboard (`Ctrl+J`), the palette and a double click on the edge were the only paths.
+/// The button in the strip's right corner runs the same toggle, so the dock returns with
+/// its panels, its terminal tabs and its stored height.
+fn bottom_strip(window_tab_data: Rc<WindowTabData>) -> impl View {
+    let config = window_tab_data.common.config;
+    let open = window_tab_data.clone();
+    container(
+        stack((
+            empty().style(|s| s.flex_grow(1.0f32)),
+            clickable_icon(
+                || LapceIcons::TERMINAL,
+                move || open.toggle_container_visual(&PanelContainerPosition::Bottom),
+                || false,
+                || false,
+                || "Show Terminal Dock",
+                config,
+            ),
+        ))
+        .style(|s| s.width_full().align_items(Some(AlignItems::Center))),
+    )
+    .style(move |s| {
+        let config = config.get();
+        s.width_full()
+            .height(crate::panel::data::BOTTOM_STRIP_HEIGHT as f32)
+            .padding_horiz(6.0)
+            .border_top(1.0)
+            .border_color(config.color(LapceColor::LAPCE_BORDER))
+            .background(config.color(LapceColor::PANEL_BACKGROUND))
+    })
+    .debug_name("Collapsed Bottom Strip")
+}
+
 /// The workbench is one tree that is built once. The bottom dock's scope only changes
 /// styles: the bottom panel is a single absolutely placed node, and the stage and right
 /// columns each reserve its height. Rebuilding these views would dispose the terminal
@@ -2643,13 +2678,12 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
     let bottom_height = {
         let panel = panel.clone();
         move || {
-            if !panel.is_container_shown(&PanelContainerPosition::Bottom, true) {
-                0.0
-            } else if panel.panel_bottom_maximized(true) {
-                workbench_size.get().height
-            } else {
-                panel.size.with(|s| s.bottom)
-            }
+            crate::panel::data::bottom_reserved_height(
+                panel.is_container_shown(&PanelContainerPosition::Bottom, true),
+                panel.panel_bottom_maximized(true),
+                panel.size.with(|s| s.bottom),
+                workbench_size.get().height,
+            )
         }
     };
     let stage_and_right = move || {
@@ -2694,6 +2728,28 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
                         })
                         .unwrap_or(false)
                 })
+        })
+    };
+
+    // The collapsed dock's strip, in the band `bottom_height` reserves for it. Built here
+    // because the closures below take the widths by move.
+    let bottom_strip_view = {
+        let window_tab_data = window_tab_data.clone();
+        let panel = panel.clone();
+        let left_width = left_width.clone();
+        let right_width = right_width.clone();
+        let stage_and_right = stage_and_right.clone();
+        bottom_strip(window_tab_data).style(move |s| {
+            s.absolute()
+                .inset_left(left_width())
+                .inset_right(if stage_and_right() { 0.0 } else { right_width() })
+                .inset_bottom(0.0)
+                .height(crate::panel::data::BOTTOM_STRIP_HEIGHT as f32)
+                .z_index(4)
+                .apply_if(
+                    panel.is_container_shown(&PanelContainerPosition::Bottom, true),
+                    |s| s.hide(),
+                )
         })
     };
 
@@ -2830,6 +2886,7 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         bottom,
         editor_layer,
         terminal_layer,
+        bottom_strip_view,
         window_message_view(messages, config),
     ))
     .on_move({

@@ -561,6 +561,33 @@ pub fn right_dock_width_for_editor(current: f64) -> f64 {
     current.max(MIN_EDITOR_DOCK_WIDTH)
 }
 
+/// Height of the strip that stands in for a collapsed bottom dock.
+///
+/// Roadmap 4.3: the bottom region is "a thin strip when collapsed, with a terminal
+/// button in its right corner". A collapsed dock used to take no space and draw nothing,
+/// so the mouse had no way back to it.
+pub const BOTTOM_STRIP_HEIGHT: f64 = 26.0;
+
+/// The band the workbench leaves at the bottom for the bottom dock.
+///
+/// A collapsed dock still reserves its strip — in the stage and under the right dock
+/// alike — so the strip cannot cover the terminal above it. A shown but maximized dock
+/// takes the workbench's whole height; otherwise the stored height wins.
+pub fn bottom_reserved_height(
+    container_shown: bool,
+    maximized: bool,
+    stored: f64,
+    workbench_height: f64,
+) -> f64 {
+    if !container_shown {
+        BOTTOM_STRIP_HEIGHT
+    } else if maximized {
+        workbench_height
+    } else {
+        stored
+    }
+}
+
 /// Whether a dock can host the editor area.
 ///
 /// The editor split is mounted once and follows a placeholder, and there is one of those
@@ -629,6 +656,21 @@ mod tests {
         assert_eq!(right_dock_width_for_editor(250.0), MIN_EDITOR_DOCK_WIDTH);
         assert_eq!(right_dock_width_for_editor(320.0), 320.0);
         assert_eq!(right_dock_width_for_editor(480.0), 480.0);
+    }
+
+    #[test]
+    fn a_collapsed_bottom_dock_reserves_its_strip() {
+        assert_eq!(
+            bottom_reserved_height(false, false, 300.0, 900.0),
+            BOTTOM_STRIP_HEIGHT
+        );
+        // A maximized flag left behind by the collapse must not reserve the window.
+        assert_eq!(
+            bottom_reserved_height(false, true, 300.0, 900.0),
+            BOTTOM_STRIP_HEIGHT
+        );
+        assert_eq!(bottom_reserved_height(true, false, 300.0, 900.0), 300.0);
+        assert_eq!(bottom_reserved_height(true, true, 300.0, 900.0), 900.0);
     }
 
     #[test]
