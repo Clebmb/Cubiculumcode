@@ -67,7 +67,7 @@ use crate::{
     command::{CommandKind, InternalCommand, LapceCommand, LapceWorkbenchCommand},
     completion::CompletionStatus,
     config::LapceConfig,
-    db::LapceDb,
+    db::CubiculumDb,
     doc::{Doc, DocContent, DocumentHighlight},
     editor_tab::EditorTabChild,
     id::{DiffEditorId, EditorTabId},
@@ -2163,7 +2163,7 @@ impl EditorData {
         } else if let Some(edits) = edits.as_ref() {
             self.do_text_edit(edits);
         } else {
-            let db: Arc<LapceDb> = use_context().unwrap();
+            let db: Arc<CubiculumDb> = use_context().unwrap();
             if let Ok(info) = db.get_doc_info(&self.common.workspace, &location.path)
             {
                 self.go_to_position(
@@ -2513,7 +2513,7 @@ impl EditorData {
         let cursor_offset = self.cursor().with_untracked(|c| c.offset());
         let scroll_offset = self.viewport().with_untracked(|v| v.origin().to_vec2());
 
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
         db.save_doc_position(
             &self.common.workspace,
             path,

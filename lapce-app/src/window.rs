@@ -16,7 +16,7 @@ use crate::{
     app::AppCommand,
     command::{InternalCommand, WindowCommand},
     config::LapceConfig,
-    db::LapceDb,
+    db::CubiculumDb,
     keypress::EventRef,
     listener::Listener,
     update::ReleaseInfo,
@@ -202,7 +202,7 @@ impl WindowData {
     pub fn run_window_command(&self, cmd: WindowCommand) {
         match cmd {
             WindowCommand::SetWorkspace { workspace } => {
-                let db: Arc<LapceDb> = use_context().unwrap();
+                let db: Arc<CubiculumDb> = use_context().unwrap();
                 if let Err(err) = db.update_recent_workspace(&workspace) {
                     tracing::error!("{:?}", err);
                 }
@@ -239,7 +239,7 @@ impl WindowData {
                 })
             }
             WindowCommand::NewWorkspaceTab { workspace, end } => {
-                let db: Arc<LapceDb> = use_context().unwrap();
+                let db: Arc<CubiculumDb> = use_context().unwrap();
                 if let Err(err) = db.update_recent_workspace(&workspace) {
                     tracing::error!("{:?}", err);
                 }
@@ -282,7 +282,7 @@ impl WindowData {
                     if index < window_tabs.len() {
                         let (_, old_window_tab) = window_tabs.remove(index);
                         old_window_tab.proxy.shutdown();
-                        let db: Arc<LapceDb> = use_context().unwrap();
+                        let db: Arc<CubiculumDb> = use_context().unwrap();
                         if let Err(err) = db.save_window_tab(old_window_tab) {
                             tracing::error!("{:?}", err);
                         }

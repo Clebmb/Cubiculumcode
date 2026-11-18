@@ -14,7 +14,7 @@ use super::{
     style::PanelStyle,
 };
 use crate::{
-    db::LapceDb,
+    db::CubiculumDb,
     surface::Dock,
     window_tab::{CommonData, Focus},
 };
@@ -532,7 +532,7 @@ impl PanelData {
             }
         });
 
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
         db.save_panel_orders(self.panels.get_untracked());
     }
 

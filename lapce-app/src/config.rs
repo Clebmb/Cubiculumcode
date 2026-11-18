@@ -28,7 +28,7 @@ use self::{
     terminal::TerminalConfig,
     ui::UIConfig,
 };
-use crate::workspace::{LapceWorkspace, LapceWorkspaceType};
+use crate::workspace::{LapceWorkspace, WorkspaceType};
 
 pub mod color;
 pub mod color_theme;
@@ -225,7 +225,7 @@ impl LapceConfig {
         }
 
         match workspace.kind {
-            LapceWorkspaceType::Local => {
+            WorkspaceType::Local => {
                 if let Some(path) = workspace.path.as_ref() {
                     let path = path.join("./.lapce/settings.toml");
                     config = config::Config::builder()
@@ -237,9 +237,9 @@ impl LapceConfig {
                         .unwrap_or_else(|_| config.clone());
                 }
             }
-            LapceWorkspaceType::RemoteSSH(_) => {}
+            WorkspaceType::RemoteSSH(_) => {}
             #[cfg(windows)]
-            LapceWorkspaceType::RemoteWSL(_) => {}
+            WorkspaceType::RemoteWSL(_) => {}
         }
 
         config

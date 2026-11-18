@@ -43,7 +43,7 @@ use crate::{
     command::{
         CommandExecuted, CommandKind, InternalCommand, LapceCommand, WindowCommand,
     },
-    db::LapceDb,
+    db::CubiculumDb,
     debug::{RunDebugConfigs, RunDebugMode},
     editor::{
         EditorData,
@@ -54,7 +54,7 @@ use crate::{
     main_split::MainSplitData,
     source_control::SourceControlData,
     window_tab::{CommonData, Focus},
-    workspace::{LapceWorkspace, LapceWorkspaceType, SshHost},
+    workspace::{LapceWorkspace, WorkspaceType, SshHost},
 };
 
 pub mod item;
@@ -679,7 +679,7 @@ impl PaletteData {
 
     /// Initialize the palette with all the available workspaces, local and remote.
     fn get_workspaces(&self) {
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
         let workspaces = db.recent_workspaces().unwrap_or_default();
 
         let items = workspaces
@@ -687,12 +687,12 @@ impl PaletteData {
             .filter_map(|w| {
                 let text = w.path.as_ref()?.to_str()?.to_string();
                 let filter_text = match &w.kind {
-                    LapceWorkspaceType::Local => text,
-                    LapceWorkspaceType::RemoteSSH(remote) => {
+                    WorkspaceType::Local => text,
+                    WorkspaceType::RemoteSSH(remote) => {
                         format!("[{remote}] {text}")
                     }
                     #[cfg(windows)]
-                    LapceWorkspaceType::RemoteWSL(remote) => {
+                    WorkspaceType::RemoteWSL(remote) => {
                         format!("[{remote}] {text}")
                     }
                 };
@@ -878,11 +878,11 @@ impl PaletteData {
     }
 
     fn get_ssh_hosts(&self) {
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
         let workspaces = db.recent_workspaces().unwrap_or_default();
         let mut hosts = HashSet::new();
         for workspace in workspaces.iter() {
-            if let LapceWorkspaceType::RemoteSSH(host) = &workspace.kind {
+            if let WorkspaceType::RemoteSSH(host) = &workspace.kind {
                 hosts.insert(host.clone());
             }
         }
@@ -931,7 +931,7 @@ impl PaletteData {
             vec![]
         };
 
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
         let workspaces = db.recent_workspaces().unwrap_or_default();
         let mut hosts = HashSet::new();
         for distro in distros {
@@ -939,7 +939,7 @@ impl PaletteData {
         }
 
         for workspace in workspaces.iter() {
-            if let LapceWorkspaceType::RemoteWSL(host) = &workspace.kind {
+            if let WorkspaceType::RemoteWSL(host) = &workspace.kind {
                 hosts.insert(host.host.clone());
             }
         }
@@ -1317,7 +1317,7 @@ impl PaletteData {
                     self.common.window_common.window_command.send(
                         WindowCommand::SetWorkspace {
                             workspace: LapceWorkspace {
-                                kind: LapceWorkspaceType::RemoteSSH(host.clone()),
+                                kind: WorkspaceType::RemoteSSH(host.clone()),
                                 path: None,
                                 last_open: 0,
                             },
@@ -1329,7 +1329,7 @@ impl PaletteData {
                     self.common.window_common.window_command.send(
                         WindowCommand::SetWorkspace {
                             workspace: LapceWorkspace {
-                                kind: LapceWorkspaceType::RemoteWSL(host.clone()),
+                                kind: WorkspaceType::RemoteWSL(host.clone()),
                                 path: None,
                                 last_open: 0,
                             },
@@ -1447,7 +1447,7 @@ impl PaletteData {
             self.common.window_common.window_command.send(
                 WindowCommand::SetWorkspace {
                     workspace: LapceWorkspace {
-                        kind: LapceWorkspaceType::RemoteSSH(ssh),
+                        kind: WorkspaceType::RemoteSSH(ssh),
                         path: None,
                         last_open: 0,
                     },

@@ -39,13 +39,13 @@ pub enum SaveEvent {
 }
 
 #[derive(Clone)]
-pub struct LapceDb {
+pub struct CubiculumDb {
     folder: PathBuf,
     workspace_folder: PathBuf,
     save_tx: Sender<SaveEvent>,
 }
 
-impl LapceDb {
+impl CubiculumDb {
     pub fn new() -> Result<Self> {
         let folder = Directory::config_directory()
             .ok_or_else(|| anyhow!("can't get config directory"))?

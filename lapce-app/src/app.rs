@@ -77,7 +77,7 @@ use crate::{
         LapceConfig, color::LapceColor, icon::LapceIcons, ui::TabSeparatorHeight,
         watcher::ConfigWatcher,
     },
-    db::LapceDb,
+    db::CubiculumDb,
     debug::RunDebugMode,
     editor::{
         diff::diff_show_more_section_view,
@@ -111,7 +111,7 @@ use crate::{
     update::ReleaseInfo,
     window::{TabsInfo, WindowData, WindowInfo},
     window_tab::{Focus, WindowTabData},
-    workspace::{LapceWorkspace, LapceWorkspaceType},
+    workspace::{LapceWorkspace, WorkspaceType},
 };
 
 mod grammars;
@@ -225,7 +225,7 @@ impl AppData {
                     .position(window.position.get_untracked() + (50.0, 50.0))
             })
             .or_else(|| {
-                let db: Arc<LapceDb> = use_context().unwrap();
+                let db: Arc<CubiculumDb> = use_context().unwrap();
                 db.get_window().ok().map(|info| {
                     self.default_window_config()
                         .size(info.size)
@@ -270,7 +270,7 @@ impl AppData {
     pub fn run_app_command(&self, cmd: AppCommand) {
         match cmd {
             AppCommand::SaveApp => {
-                let db: Arc<LapceDb> = use_context().unwrap();
+                let db: Arc<CubiculumDb> = use_context().unwrap();
                 if let Err(err) = db.save_app(self) {
                     tracing::error!("{:?}", err);
                 }
@@ -279,7 +279,7 @@ impl AppData {
                 if self.app_terminated.get_untracked() {
                     return;
                 }
-                let db: Arc<LapceDb> = use_context().unwrap();
+                let db: Arc<CubiculumDb> = use_context().unwrap();
                 if self.windows.with_untracked(|w| w.len()) == 1 {
                     if let Err(err) = db.insert_app(self.clone()) {
                         tracing::error!("{:?}", err);
@@ -319,7 +319,7 @@ impl AppData {
 
     fn create_windows(
         &self,
-        db: Arc<LapceDb>,
+        db: Arc<CubiculumDb>,
         paths: Vec<PathObject>,
     ) -> floem::Application {
         let mut app = floem::Application::new();
@@ -350,14 +350,14 @@ impl AppData {
                     .is_empty()
                     || !std::env::var("WSL_INTEROP").unwrap_or_default().is_empty()
                 {
-                    LapceWorkspaceType::RemoteWSL(crate::workspace::WslHost {
+                    WorkspaceType::RemoteWSL(crate::workspace::WslHost {
                         host: String::new(),
                     })
                 } else {
-                    LapceWorkspaceType::Local
+                    WorkspaceType::Local
                 };
                 #[cfg(not(windows))]
-                let workspace_type = LapceWorkspaceType::Local;
+                let workspace_type = WorkspaceType::Local;
 
                 let info = WindowInfo {
                     size,
@@ -4123,10 +4123,10 @@ fn workspace_title(workspace: &LapceWorkspace) -> Option<String> {
     let p = workspace.path.as_ref()?;
     let dir = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
     Some(match &workspace.kind {
-        LapceWorkspaceType::Local => format!("{dir}"),
-        LapceWorkspaceType::RemoteSSH(remote) => format!("{dir} [{remote}]"),
+        WorkspaceType::Local => format!("{dir}"),
+        WorkspaceType::RemoteSSH(remote) => format!("{dir} [{remote}]"),
         #[cfg(windows)]
-        LapceWorkspaceType::RemoteWSL(remote) => format!("{dir} [{remote}]"),
+        WorkspaceType::RemoteWSL(remote) => format!("{dir} [{remote}]"),
     })
 }
 
@@ -4622,7 +4622,7 @@ pub fn launch() {
     if let Err(err) = lapce_proxy::register_lapce_path() {
         tracing::error!("{:?}", err);
     }
-    let db = match LapceDb::new() {
+    let db = match CubiculumDb::new() {
         Ok(db) => Arc::new(db),
         Err(e) => {
             #[cfg(windows)]

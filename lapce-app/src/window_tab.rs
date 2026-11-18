@@ -61,7 +61,7 @@ use crate::{
     },
     completion::{CompletionData, CompletionStatus},
     config::LapceConfig,
-    db::LapceDb,
+    db::CubiculumDb,
     debug::{DapData, LapceBreakpoint, RunDebugMode, RunDebugProcess},
     doc::DocContent,
     editor::{
@@ -101,7 +101,7 @@ use crate::{
     tracing::*,
     window::WindowCommonData,
     workspace::{
-        LapceWorkspace, LapceWorkspaceType, TerminalTabSnapshot, WorkspaceInfo,
+        LapceWorkspace, WorkspaceType, TerminalTabSnapshot, WorkspaceInfo,
     },
 };
 
@@ -436,7 +436,7 @@ impl WindowTabData {
         self.common
             .active_workspace
             .set(Some(Arc::new(LapceWorkspace {
-                kind: LapceWorkspaceType::Local,
+                kind: WorkspaceType::Local,
                 path: Some(root.clone()),
                 last_open: 0,
             })));
@@ -872,7 +872,7 @@ impl WindowTabData {
             })
         });
         let workspace_data = Arc::new(LapceWorkspace {
-            kind: LapceWorkspaceType::Local,
+            kind: WorkspaceType::Local,
             path: root,
             last_open: 0,
         });
@@ -954,7 +954,7 @@ impl WindowTabData {
         }
         let proxy = new_proxy(
             Arc::new(LapceWorkspace {
-                kind: LapceWorkspaceType::Local,
+                kind: WorkspaceType::Local,
                 path: Some(path.to_path_buf()),
                 last_open: 0,
             }),
@@ -980,7 +980,7 @@ impl WindowTabData {
         window_common: Rc<WindowCommonData>,
     ) -> Self {
         let cx = cx.create_child();
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
 
         let disabled_volts = db.get_disabled_volts().unwrap_or_default();
         let workspace_disabled_volts = db
@@ -1390,7 +1390,7 @@ impl WindowTabData {
                 .map(|project| project.root().to_path_buf())
             {
                 common.active_workspace.set(Some(Arc::new(LapceWorkspace {
-                    kind: LapceWorkspaceType::Local,
+                    kind: WorkspaceType::Local,
                     path: Some(root),
                     last_open: 0,
                 })));
@@ -1453,7 +1453,7 @@ impl WindowTabData {
         // save forever.
         {
             let data = Rc::new(window_tab_data.clone());
-            let db: Arc<LapceDb> = use_context().unwrap();
+            let db: Arc<CubiculumDb> = use_context().unwrap();
             let save_timer = cx.create_rw_signal(TimerToken::INVALID);
             cx.create_effect(move |_| {
                 data.projects.track();
@@ -1674,7 +1674,7 @@ impl WindowTabData {
     }
 
     pub fn reload_config(&self) {
-        let db: Arc<LapceDb> = use_context().unwrap();
+        let db: Arc<CubiculumDb> = use_context().unwrap();
 
         let disabled_volts = db.get_disabled_volts().unwrap_or_default();
         let workspace_disabled_volts = db
@@ -1806,7 +1806,7 @@ impl WindowTabData {
                     open_file(options, move |file| {
                         if let Some(mut file) = file {
                             let workspace = LapceWorkspace {
-                                kind: LapceWorkspaceType::Local,
+                                kind: WorkspaceType::Local,
                                 path: Some(if let Some(path) = file.path.pop() {
                                     path
                                 } else {
@@ -1830,7 +1830,7 @@ impl WindowTabData {
                 if !self.workspace.kind.is_remote() {
                     let window_command = self.common.window_common.window_command;
                     let workspace = LapceWorkspace {
-                        kind: LapceWorkspaceType::Local,
+                        kind: WorkspaceType::Local,
                         path: None,
                         last_open: 0,
                     };
@@ -2185,7 +2185,7 @@ impl WindowTabData {
                 self.common.window_common.window_command.send(
                     WindowCommand::SetWorkspace {
                         workspace: LapceWorkspace {
-                            kind: LapceWorkspaceType::Local,
+                            kind: WorkspaceType::Local,
                             path: None,
                             last_open: 0,
                         },

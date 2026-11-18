@@ -69,20 +69,20 @@ impl Display for WslHost {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LapceWorkspaceType {
+pub enum WorkspaceType {
     Local,
     RemoteSSH(SshHost),
     #[cfg(windows)]
     RemoteWSL(WslHost),
 }
 
-impl LapceWorkspaceType {
+impl WorkspaceType {
     pub fn is_local(&self) -> bool {
-        matches!(self, LapceWorkspaceType::Local)
+        matches!(self, WorkspaceType::Local)
     }
 
     pub fn is_remote(&self) -> bool {
-        use LapceWorkspaceType::*;
+        use WorkspaceType::*;
 
         #[cfg(not(windows))]
         return matches!(self, RemoteSSH(_));
@@ -92,15 +92,15 @@ impl LapceWorkspaceType {
     }
 }
 
-impl std::fmt::Display for LapceWorkspaceType {
+impl std::fmt::Display for WorkspaceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            LapceWorkspaceType::Local => f.write_str("Local"),
-            LapceWorkspaceType::RemoteSSH(remote) => {
+            WorkspaceType::Local => f.write_str("Local"),
+            WorkspaceType::RemoteSSH(remote) => {
                 write!(f, "ssh://{remote}")
             }
             #[cfg(windows)]
-            LapceWorkspaceType::RemoteWSL(remote) => {
+            WorkspaceType::RemoteWSL(remote) => {
                 write!(f, "{remote} (WSL)")
             }
         }
@@ -109,7 +109,7 @@ impl std::fmt::Display for LapceWorkspaceType {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LapceWorkspace {
-    pub kind: LapceWorkspaceType,
+    pub kind: WorkspaceType,
     pub path: Option<PathBuf>,
     pub last_open: u64,
 }
@@ -123,12 +123,12 @@ impl LapceWorkspace {
             .to_string_lossy()
             .to_string();
         let remote = match &self.kind {
-            LapceWorkspaceType::Local => String::new(),
-            LapceWorkspaceType::RemoteSSH(remote) => {
+            WorkspaceType::Local => String::new(),
+            WorkspaceType::RemoteSSH(remote) => {
                 format!(" [SSH: {}]", remote.host)
             }
             #[cfg(windows)]
-            LapceWorkspaceType::RemoteWSL(remote) => {
+            WorkspaceType::RemoteWSL(remote) => {
                 format!(" [WSL: {}]", remote.host)
             }
         };
@@ -139,7 +139,7 @@ impl LapceWorkspace {
 impl Default for LapceWorkspace {
     fn default() -> Self {
         Self {
-            kind: LapceWorkspaceType::Local,
+            kind: WorkspaceType::Local,
             path: None,
             last_open: 0,
         }
