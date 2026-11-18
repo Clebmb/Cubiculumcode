@@ -33,7 +33,10 @@ pub(super) fn logging() -> (Handle<Targets>, Option<WorkerGuard>) {
     let (log_file_filter, reload_handle) =
         reload::Subscriber::new(log_file_filter_targets);
 
-    let console_filter_targets = std::env::var("LAPCE_LOG")
+    // `CUBICULUMCODE_LOG` is this product's name for the console filter. `LAPCE_LOG`
+    // still works, so a shell export written before the rename is not lost.
+    let console_filter_targets = std::env::var("CUBICULUMCODE_LOG")
+        .or_else(|_| std::env::var("LAPCE_LOG"))
         .unwrap_or_default()
         .parse::<filter::Targets>()
         .unwrap_or_default();

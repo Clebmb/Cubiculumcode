@@ -4585,10 +4585,10 @@ pub fn launch() {
             .args(&args[1..])
             .stderr(stderr)
             .stdout(stdout)
-            .env("LAPCE_LOG", "lapce_app::app=error,off")
+            .env("CUBICULUMCODE_LOG", "lapce_app::app=error,off")
             .spawn()
         {
-            eprintln!("Failed to launch lapce: {why}");
+            eprintln!("Failed to launch cubiculumcode: {why}");
             std::process::exit(1);
         };
         return;
@@ -4626,9 +4626,12 @@ pub fn launch() {
         Ok(db) => Arc::new(db),
         Err(e) => {
             #[cfg(windows)]
-            logging::error_modal("Error", &format!("Failed to create LapceDb: {e}"));
+            logging::error_modal(
+                "Error",
+                &format!("Failed to create the database: {e}"),
+            );
 
-            trace!(TraceLevel::ERROR, "Failed to create LapceDb: {e}");
+            trace!(TraceLevel::ERROR, "Failed to create the database: {e}");
             std::process::exit(1);
         }
     };
