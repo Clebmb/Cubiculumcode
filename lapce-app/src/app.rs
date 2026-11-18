@@ -70,7 +70,7 @@ use crate::{
     about, alert,
     code_action::CodeActionStatus,
     command::{
-        CommandKind, InternalCommand, LapceCommand, LapceWorkbenchCommand,
+        CommandKind, InternalCommand, LapceCommand, WorkbenchCommand,
         WindowCommand,
     },
     config::{
@@ -1139,7 +1139,7 @@ fn editor_tab_header(
                         || LapceIcons::TAB_PREVIOUS,
                         move || {
                             workbench_command
-                                .send(LapceWorkbenchCommand::PreviousEditorTab);
+                                .send(WorkbenchCommand::PreviousEditorTab);
                         },
                         || false,
                         || false,
@@ -1151,7 +1151,7 @@ fn editor_tab_header(
                         || LapceIcons::TAB_NEXT,
                         move || {
                             workbench_command
-                                .send(LapceWorkbenchCommand::NextEditorTab);
+                                .send(WorkbenchCommand::NextEditorTab);
                         },
                         || false,
                         || false,
@@ -2556,7 +2556,7 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
             let add_tab = add_tab.clone();
             move |_| {
                 add_tab.common.lapce_command.send(LapceCommand {
-                    kind: CommandKind::Workbench(LapceWorkbenchCommand::OpenProject),
+                    kind: CommandKind::Workbench(WorkbenchCommand::OpenProject),
                     data: None,
                 });
             }
@@ -4986,32 +4986,32 @@ fn listen_local_socket(tx: SyncSender<CoreNotification>) -> Result<()> {
 
 pub fn window_menu(
     lapce_command: Listener<LapceCommand>,
-    workbench_command: Listener<LapceWorkbenchCommand>,
+    workbench_command: Listener<WorkbenchCommand>,
 ) -> Menu {
     Menu::new("Cubiculumcode")
         .entry({
             let mut menu = Menu::new("Cubiculumcode")
                 .entry(MenuItem::new("About Cubiculumcode").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::ShowAbout)
+                    workbench_command.send(WorkbenchCommand::ShowAbout)
                 }))
                 .separator()
                 .entry(
                     Menu::new("Settings...")
                         .entry(MenuItem::new("Open Settings").action(move || {
                             workbench_command
-                                .send(LapceWorkbenchCommand::OpenSettings);
+                                .send(WorkbenchCommand::OpenSettings);
                         }))
                         .entry(MenuItem::new("Open Keyboard Shortcuts").action(
                             move || {
                                 workbench_command.send(
-                                    LapceWorkbenchCommand::OpenKeyboardShortcuts,
+                                    WorkbenchCommand::OpenKeyboardShortcuts,
                                 );
                             },
                         )),
                 )
                 .separator()
                 .entry(MenuItem::new("Quit Cubiculumcode").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::Quit);
+                    workbench_command.send(WorkbenchCommand::Quit);
                 }));
             if cfg!(target_os = "macos") {
                 menu = menu
@@ -5026,14 +5026,14 @@ pub fn window_menu(
         .entry(
             Menu::new("File")
                 .entry(MenuItem::new("New File").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::NewFile);
+                    workbench_command.send(WorkbenchCommand::NewFile);
                 }))
                 .separator()
                 .entry(MenuItem::new("Open").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::OpenFile);
+                    workbench_command.send(WorkbenchCommand::OpenFile);
                 }))
                 .entry(MenuItem::new("Open Folder").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::OpenFolder);
+                    workbench_command.send(WorkbenchCommand::OpenFolder);
                 }))
                 .separator()
                 .entry(MenuItem::new("Save").action(move || {
@@ -5043,14 +5043,14 @@ pub fn window_menu(
                     });
                 }))
                 .entry(MenuItem::new("Save All").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::SaveAll);
+                    workbench_command.send(WorkbenchCommand::SaveAll);
                 }))
                 .separator()
                 .entry(MenuItem::new("Close Folder").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::CloseFolder);
+                    workbench_command.send(WorkbenchCommand::CloseFolder);
                 }))
                 .entry(MenuItem::new("Close Window").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::CloseWindow);
+                    workbench_command.send(WorkbenchCommand::CloseWindow);
                 })),
         )
         .entry(

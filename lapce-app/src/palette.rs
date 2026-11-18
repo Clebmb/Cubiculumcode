@@ -1429,7 +1429,7 @@ impl PaletteData {
                         .lapce_command
                         .send(crate::command::LapceCommand {
                         kind: CommandKind::Workbench(
-                            crate::command::LapceWorkbenchCommand::CheckoutReference,
+                            crate::command::WorkbenchCommand::CheckoutReference,
                         ),
                         data: Some(serde_json::json!(name.to_owned())),
                     });

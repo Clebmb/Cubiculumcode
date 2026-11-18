@@ -57,7 +57,7 @@ use crate::{
     code_action::{CodeActionData, CodeActionStatus},
     command::{
         CommandExecuted, CommandKind, InternalCommand, LapceCommand,
-        LapceWorkbenchCommand, WindowCommand,
+        WorkbenchCommand, WindowCommand,
     },
     completion::{CompletionData, CompletionStatus},
     config::LapceConfig,
@@ -154,7 +154,7 @@ pub struct CommonData {
     pub window_origin: RwSignal<Point>,
     pub internal_command: Listener<InternalCommand>,
     pub lapce_command: Listener<LapceCommand>,
-    pub workbench_command: Listener<LapceWorkbenchCommand>,
+    pub workbench_command: Listener<WorkbenchCommand>,
     pub term_tx: Sender<(TermId, TermEvent)>,
     pub term_notification_tx: Sender<TermNotification>,
     pub proxy: ProxyRpcHandler,
@@ -1759,10 +1759,10 @@ impl WindowTabData {
 
     pub fn run_workbench_command(
         &self,
-        cmd: LapceWorkbenchCommand,
+        cmd: WorkbenchCommand,
         data: Option<Value>,
     ) {
-        use LapceWorkbenchCommand::*;
+        use WorkbenchCommand::*;
         match cmd {
             // ==== Modal ====
             EnableModal => {
@@ -2843,7 +2843,7 @@ impl WindowTabData {
             }
             InternalCommand::OpenFile { path } => {
                 if self.panel.files_open_right.get_untracked() {
-                    self.run_workbench_command(LapceWorkbenchCommand::MoveEditorRight, None);
+                    self.run_workbench_command(WorkbenchCommand::MoveEditorRight, None);
                 }
                 self.main_split.jump_to_location(
                     EditorLocation {

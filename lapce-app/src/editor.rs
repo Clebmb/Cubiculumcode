@@ -64,7 +64,7 @@ use self::{
     location::{EditorLocation, EditorPosition},
 };
 use crate::{
-    command::{CommandKind, InternalCommand, LapceCommand, LapceWorkbenchCommand},
+    command::{CommandKind, InternalCommand, LapceCommand, WorkbenchCommand},
     completion::CompletionStatus,
     config::LapceConfig,
     db::CubiculumDb,
@@ -2913,24 +2913,24 @@ impl EditorData {
             {
                 vec![
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::RevealInPanel,
+                        WorkbenchCommand::RevealInPanel,
                     )),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::RevealInFileExplorer,
+                        WorkbenchCommand::RevealInFileExplorer,
                     )),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::SourceControlOpenActiveFileRemoteUrl,
+                        WorkbenchCommand::SourceControlOpenActiveFileRemoteUrl,
                     )),
                     None,
                     Some(CommandKind::Edit(EditCommand::ClipboardCut)),
                     Some(CommandKind::Edit(EditCommand::ClipboardCopy)),
                     Some(CommandKind::Edit(EditCommand::ClipboardPaste)),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::AddRunDebugConfig,
+                        WorkbenchCommand::AddRunDebugConfig,
                     )),
                     None,
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::PaletteCommand,
+                        WorkbenchCommand::PaletteCommand,
                     )),
                 ]
             } else {
@@ -2938,27 +2938,27 @@ impl EditorData {
                     Some(CommandKind::Focus(FocusCommand::GotoDefinition)),
                     Some(CommandKind::Focus(FocusCommand::GotoTypeDefinition)),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::ShowCallHierarchy,
+                        WorkbenchCommand::ShowCallHierarchy,
                     )),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::FindReferences,
+                        WorkbenchCommand::FindReferences,
                     )),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::GoToImplementation,
+                        WorkbenchCommand::GoToImplementation,
                     )),
                     Some(CommandKind::Focus(FocusCommand::Rename)),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::RunInTerminal,
+                        WorkbenchCommand::RunInTerminal,
                     )),
                     None,
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::RevealInPanel,
+                        WorkbenchCommand::RevealInPanel,
                     )),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::RevealInFileExplorer,
+                        WorkbenchCommand::RevealInFileExplorer,
                     )),
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::SourceControlOpenActiveFileRemoteUrl,
+                        WorkbenchCommand::SourceControlOpenActiveFileRemoteUrl,
                     )),
                     None,
                     Some(CommandKind::Edit(EditCommand::ClipboardCut)),
@@ -2966,7 +2966,7 @@ impl EditorData {
                     Some(CommandKind::Edit(EditCommand::ClipboardPaste)),
                     None,
                     Some(CommandKind::Workbench(
-                        LapceWorkbenchCommand::PaletteCommand,
+                        WorkbenchCommand::PaletteCommand,
                     )),
                 ]
             }
@@ -2977,13 +2977,13 @@ impl EditorData {
                 Some(CommandKind::Edit(EditCommand::ClipboardPaste)),
                 None,
                 Some(CommandKind::Workbench(
-                    LapceWorkbenchCommand::PaletteCommand,
+                    WorkbenchCommand::PaletteCommand,
                 )),
             ]
         };
         if self.diff_editor_id.get_untracked().is_some() && is_file {
             cmds.push(Some(CommandKind::Workbench(
-                LapceWorkbenchCommand::GoToLocation,
+                WorkbenchCommand::GoToLocation,
             )));
         }
         let lapce_command = self.common.lapce_command;

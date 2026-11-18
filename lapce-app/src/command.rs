@@ -41,7 +41,7 @@ pub struct LapceCommand {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandKind {
-    Workbench(LapceWorkbenchCommand),
+    Workbench(WorkbenchCommand),
     Edit(EditCommand),
     Move(MoveCommand),
     Scroll(ScrollCommand),
@@ -93,7 +93,7 @@ impl From<Command> for CommandKind {
 pub fn lapce_internal_commands() -> IndexMap<String, LapceCommand> {
     let mut commands = IndexMap::new();
 
-    for c in LapceWorkbenchCommand::iter() {
+    for c in WorkbenchCommand::iter() {
         let command = LapceCommand {
             kind: CommandKind::Workbench(c.clone()),
             data: None,
@@ -163,7 +163,7 @@ pub fn lapce_internal_commands() -> IndexMap<String, LapceCommand> {
     EnumMessage,
     IntoStaticStr,
 )]
-pub enum LapceWorkbenchCommand {
+pub enum WorkbenchCommand {
     #[strum(serialize = "enable_modal_editing")]
     #[strum(message = "Enable Modal Editing")]
     EnableModal,

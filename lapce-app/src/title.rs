@@ -16,7 +16,7 @@ use lapce_rpc::proxy::ProxyStatus;
 
 use crate::{
     app::{clickable_icon, not_clickable_icon, tooltip_label, window_menu},
-    command::{LapceCommand, LapceWorkbenchCommand, WindowCommand},
+    command::{LapceCommand, WorkbenchCommand, WindowCommand},
     config::{LapceConfig, color::LapceColor, icon::LapceIcons},
     listener::Listener,
     main_split::MainSplitData,
@@ -28,7 +28,7 @@ use crate::{
 fn left(
     workspace: Arc<LapceWorkspace>,
     lapce_command: Listener<LapceCommand>,
-    workbench_command: Listener<LapceWorkbenchCommand>,
+    workbench_command: Listener<WorkbenchCommand>,
     config: ReadSignal<Arc<LapceConfig>>,
     proxy_status: RwSignal<Option<ProxyStatus>>,
     num_window_tabs: Memo<usize>,
@@ -87,7 +87,7 @@ fn left(
             #[allow(unused_mut)]
             let mut menu = Menu::new("").entry(
                 MenuItem::new("Connect to SSH Host").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::ConnectSshHost);
+                    workbench_command.send(WorkbenchCommand::ConnectSshHost);
                 }),
             );
             if !is_local
@@ -98,7 +98,7 @@ fn left(
                 menu = menu.entry(MenuItem::new("Disconnect remote").action(
                     move || {
                         workbench_command
-                            .send(LapceWorkbenchCommand::DisconnectRemote);
+                            .send(WorkbenchCommand::DisconnectRemote);
                     },
                 ));
             }
@@ -107,7 +107,7 @@ fn left(
                 menu = menu.entry(MenuItem::new("Connect to WSL Host").action(
                     move || {
                         workbench_command
-                            .send(LapceWorkbenchCommand::ConnectWslHost);
+                            .send(WorkbenchCommand::ConnectWslHost);
                     },
                 ));
             }
@@ -161,7 +161,7 @@ fn left(
 fn middle(
     workspace: Arc<LapceWorkspace>,
     main_split: MainSplitData,
-    workbench_command: Listener<LapceWorkbenchCommand>,
+    workbench_command: Listener<WorkbenchCommand>,
     config: ReadSignal<Arc<LapceConfig>>,
 ) -> impl View {
     let local_workspace = workspace.clone();
@@ -176,7 +176,7 @@ fn middle(
         clickable_icon(
             || LapceIcons::LOCATION_BACKWARD,
             move || {
-                workbench_command.send(LapceWorkbenchCommand::JumpLocationBackward);
+                workbench_command.send(WorkbenchCommand::JumpLocationBackward);
             },
             || false,
             move || !can_jump_backward.get(),
@@ -189,7 +189,7 @@ fn middle(
         clickable_icon(
             || LapceIcons::LOCATION_FORWARD,
             move || {
-                workbench_command.send(LapceWorkbenchCommand::JumpLocationForward);
+                workbench_command.send(WorkbenchCommand::JumpLocationForward);
             },
             || false,
             move || !can_jump_forward.get(),
@@ -210,10 +210,10 @@ fn middle(
         .popout_menu(move || {
             Menu::new("")
                 .entry(MenuItem::new("Open Folder").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::OpenFolder);
+                    workbench_command.send(WorkbenchCommand::OpenFolder);
                 }))
                 .entry(MenuItem::new("Open Recent Workspace").action(move || {
-                    workbench_command.send(LapceWorkbenchCommand::PaletteWorkspace);
+                    workbench_command.send(WorkbenchCommand::PaletteWorkspace);
                 }))
         })
     };
@@ -255,9 +255,9 @@ fn middle(
         .on_event_stop(EventListener::PointerDown, |_| {})
         .on_click_stop(move |_| {
             if workspace.clone().path.is_some() {
-                workbench_command.send(LapceWorkbenchCommand::PaletteHelpAndFile);
+                workbench_command.send(WorkbenchCommand::PaletteHelpAndFile);
             } else {
-                workbench_command.send(LapceWorkbenchCommand::PaletteWorkspace);
+                workbench_command.send(WorkbenchCommand::PaletteWorkspace);
             }
         })
         .style(move |s| {
@@ -278,7 +278,7 @@ fn middle(
             clickable_icon(
                 || LapceIcons::START,
                 move || {
-                    workbench_command.send(LapceWorkbenchCommand::PaletteRunAndDebug)
+                    workbench_command.send(WorkbenchCommand::PaletteRunAndDebug)
                 },
                 || false,
                 || false,
@@ -306,7 +306,7 @@ fn middle(
 
 fn right(
     window_command: Listener<WindowCommand>,
-    workbench_command: Listener<LapceWorkbenchCommand>,
+    workbench_command: Listener<WorkbenchCommand>,
     latest_release: ReadSignal<Arc<Option<ReleaseInfo>>>,
     update_in_progress: RwSignal<bool>,
     num_window_tabs: Memo<usize>,
@@ -335,22 +335,22 @@ fn right(
             .popout_menu(move || {
                 Menu::new("")
                     .entry(MenuItem::new("Command Palette").action(move || {
-                        workbench_command.send(LapceWorkbenchCommand::PaletteCommand)
+                        workbench_command.send(WorkbenchCommand::PaletteCommand)
                     }))
                     .separator()
                     .entry(MenuItem::new("Open Settings").action(move || {
-                        workbench_command.send(LapceWorkbenchCommand::OpenSettings)
+                        workbench_command.send(WorkbenchCommand::OpenSettings)
                     }))
                     .entry(MenuItem::new("Open Keyboard Shortcuts").action(
                         move || {
                             workbench_command
-                                .send(LapceWorkbenchCommand::OpenKeyboardShortcuts)
+                                .send(WorkbenchCommand::OpenKeyboardShortcuts)
                         },
                     ))
                     .entry(MenuItem::new("Open Theme Color Settings").action(
                         move || {
                             workbench_command
-                                .send(LapceWorkbenchCommand::OpenThemeColorSettings)
+                                .send(WorkbenchCommand::OpenThemeColorSettings)
                         },
                     ))
                     .separator()
@@ -362,7 +362,7 @@ fn right(
                             MenuItem::new(format!("Restart to update ({v})")).action(
                                 move || {
                                     workbench_command
-                                        .send(LapceWorkbenchCommand::RestartToUpdate)
+                                        .send(WorkbenchCommand::RestartToUpdate)
                                 },
                             )
                         }
@@ -371,7 +371,7 @@ fn right(
                     })
                     .separator()
                     .entry(MenuItem::new("About Cubiculumcode").action(move || {
-                        workbench_command.send(LapceWorkbenchCommand::ShowAbout)
+                        workbench_command.send(WorkbenchCommand::ShowAbout)
                     }))
             }),
             container(label(|| "1".to_string()).style(move |s| {

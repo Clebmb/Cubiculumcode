@@ -18,7 +18,7 @@ use lsp_types::{DiagnosticSeverity, ProgressToken};
 
 use crate::{
     app::clickable_icon,
-    command::LapceWorkbenchCommand,
+    command::WorkbenchCommand,
     config::{LapceConfig, color::LapceColor, icon::LapceIcons},
     editor::EditorData,
     listener::Listener,
@@ -31,7 +31,7 @@ use crate::{
 pub fn status(
     window_tab_data: Rc<WindowTabData>,
     source_control: SourceControlData,
-    workbench_command: Listener<LapceWorkbenchCommand>,
+    workbench_command: Listener<WorkbenchCommand>,
     status_height: RwSignal<f64>,
     _config: ReadSignal<Arc<LapceConfig>>,
 ) -> impl View {
@@ -162,7 +162,7 @@ pub fn status(
                 move |_| {
                     if pointer_down.get() {
                         workbench_command
-                            .send(LapceWorkbenchCommand::PaletteSCMReferences);
+                            .send(WorkbenchCommand::PaletteSCMReferences);
                     }
                     pointer_down.set(false);
                     EventPropagation::Continue
@@ -247,7 +247,7 @@ pub fn status(
                 })
                     .on_click_stop(move |_| {
                         workbench_command
-                            .send(LapceWorkbenchCommand::NextBusyWorkspace);
+                            .send(WorkbenchCommand::NextBusyWorkspace);
                     })
                     .style(move |s| {
                         s.display(

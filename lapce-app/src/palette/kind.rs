@@ -1,6 +1,6 @@
 use strum_macros::EnumIter;
 
-use crate::command::LapceWorkbenchCommand;
+use crate::command::WorkbenchCommand;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, EnumIter)]
 pub enum PaletteKind {
@@ -70,42 +70,42 @@ impl PaletteKind {
         }
     }
 
-    /// Get the [`LapceWorkbenchCommand`] that opens this palette kind, if one exists.
-    pub fn command(self) -> Option<LapceWorkbenchCommand> {
+    /// Get the [`WorkbenchCommand`] that opens this palette kind, if one exists.
+    pub fn command(self) -> Option<WorkbenchCommand> {
         match self {
-            PaletteKind::PaletteHelp => Some(LapceWorkbenchCommand::PaletteHelp),
-            PaletteKind::Line => Some(LapceWorkbenchCommand::PaletteLine),
+            PaletteKind::PaletteHelp => Some(WorkbenchCommand::PaletteHelp),
+            PaletteKind::Line => Some(WorkbenchCommand::PaletteLine),
             PaletteKind::DocumentSymbol => {
-                Some(LapceWorkbenchCommand::PaletteSymbol)
+                Some(WorkbenchCommand::PaletteSymbol)
             }
             PaletteKind::WorkspaceSymbol => {
-                Some(LapceWorkbenchCommand::PaletteWorkspaceSymbol)
+                Some(WorkbenchCommand::PaletteWorkspaceSymbol)
             }
-            PaletteKind::Workspace => Some(LapceWorkbenchCommand::PaletteWorkspace),
-            PaletteKind::Command => Some(LapceWorkbenchCommand::PaletteCommand),
-            PaletteKind::File => Some(LapceWorkbenchCommand::Palette),
+            PaletteKind::Workspace => Some(WorkbenchCommand::PaletteWorkspace),
+            PaletteKind::Command => Some(WorkbenchCommand::PaletteCommand),
+            PaletteKind::File => Some(WorkbenchCommand::Palette),
             PaletteKind::FileChooser => None,
             PaletteKind::HelpAndFile => {
-                Some(LapceWorkbenchCommand::PaletteHelpAndFile)
+                Some(WorkbenchCommand::PaletteHelpAndFile)
             }
             PaletteKind::Reference => None, // InternalCommand::PaletteReferences
-            PaletteKind::SshHost => Some(LapceWorkbenchCommand::ConnectSshHost),
+            PaletteKind::SshHost => Some(WorkbenchCommand::ConnectSshHost),
             #[cfg(windows)]
-            PaletteKind::WslHost => Some(LapceWorkbenchCommand::ConnectWslHost),
+            PaletteKind::WslHost => Some(WorkbenchCommand::ConnectWslHost),
             PaletteKind::RunAndDebug => {
-                Some(LapceWorkbenchCommand::PaletteRunAndDebug)
+                Some(WorkbenchCommand::PaletteRunAndDebug)
             }
-            PaletteKind::ColorTheme => Some(LapceWorkbenchCommand::ChangeColorTheme),
-            PaletteKind::IconTheme => Some(LapceWorkbenchCommand::ChangeIconTheme),
-            PaletteKind::Language => Some(LapceWorkbenchCommand::ChangeFileLanguage),
+            PaletteKind::ColorTheme => Some(WorkbenchCommand::ChangeColorTheme),
+            PaletteKind::IconTheme => Some(WorkbenchCommand::ChangeIconTheme),
+            PaletteKind::Language => Some(WorkbenchCommand::ChangeFileLanguage),
             PaletteKind::LineEnding => {
-                Some(LapceWorkbenchCommand::ChangeFileLineEnding)
+                Some(WorkbenchCommand::ChangeFileLineEnding)
             }
             PaletteKind::SCMReferences => {
-                Some(LapceWorkbenchCommand::PaletteSCMReferences)
+                Some(WorkbenchCommand::PaletteSCMReferences)
             }
             PaletteKind::TerminalProfile => None, // InternalCommand::NewTerminal
-            PaletteKind::DiffFiles => Some(LapceWorkbenchCommand::DiffFiles),
+            PaletteKind::DiffFiles => Some(WorkbenchCommand::DiffFiles),
         }
     }
 

@@ -23,7 +23,7 @@ use super::{
     view::foldable_panel_section,
 };
 use crate::{
-    command::{CommandKind, InternalCommand, LapceCommand, LapceWorkbenchCommand},
+    command::{CommandKind, InternalCommand, LapceCommand, WorkbenchCommand},
     config::{color::LapceColor, icon::LapceIcons},
     editor::view::editor_view,
     settings::checkbox,
@@ -316,7 +316,7 @@ fn file_diffs_view(source_control: SourceControlData) -> impl View {
             let discard = move || {
                 lapce_command.send(LapceCommand {
                     kind: CommandKind::Workbench(
-                        LapceWorkbenchCommand::SourceControlDiscardTargetFileChanges,
+                        WorkbenchCommand::SourceControlDiscardTargetFileChanges,
                     ),
                     data: Some(serde_json::json!(diff_for_menu.clone())),
                 });
