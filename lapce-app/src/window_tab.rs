@@ -1174,8 +1174,11 @@ impl WindowTabData {
                     terminal_in_stage: cx.create_rw_signal(false),
                     terminal_stage_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
+                    terminal_right_slot: cx
+                        .create_rw_signal(floem::kurbo::Rect::ZERO),
                     terminal_bar_height: cx.create_rw_signal(0.0),
                     terminal_stage_bar_height: cx.create_rw_signal(0.0),
+                    terminal_right_bar_height: cx.create_rw_signal(0.0),
                     editor_stage_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
                     editor_right_slot: cx
@@ -4219,7 +4222,11 @@ impl WindowTabData {
         // on a dock with no placeholder would write a strip record that no group ever
         // draws, so the move is refused instead (see `docs/terminal-groups.md`, step 4).
         let panel_dock = self.panel.terminal_dock(false);
-        if !crate::panel::terminal_view::tab_dock_accepted(dock, panel_dock) {
+        if !crate::panel::terminal_view::tab_dock_accepted(
+            dock,
+            panel_dock,
+            &self.hosted_terminal_docks(),
+        ) {
             tracing::debug!(
                 "terminal-drag: drop refused surface={} dock={:?} panel_dock={:?}",
                 id.raw(),
@@ -4238,6 +4245,23 @@ impl WindowTabData {
             self.capture_active_layout();
         }
         moved
+    }
+
+    /// The docks that reserve space for a terminal group of their own.
+    ///
+    /// The stage always does: it has a placeholder in the center column. The right dock
+    /// does too, but only while it is shown — a collapsed dock has no width to draw a
+    /// group in, so a tab recorded there is handed back to the panel's own group rather
+    /// than disappearing (`docs/terminal-groups.md`, step 4).
+    pub(crate) fn hosted_terminal_docks(&self) -> Vec<Dock> {
+        let mut hosted = vec![Dock::Stage];
+        if self
+            .panel
+            .is_container_shown(&PanelContainerPosition::Right, true)
+        {
+            hosted.push(Dock::Right);
+        }
+        hosted
     }
 
     pub(crate) fn sync_terminal_dock(&self) {

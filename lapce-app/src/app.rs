@@ -2676,6 +2676,27 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
             })
     });
 
+    // The right dock's terminal group. A group needs space reserved in the dock it sits in,
+    // so this column reserves a slice above its panels while the workspace's right strip
+    // holds tabs — the third group `docs/terminal-groups.md` step 4 was missing. Off with
+    // `[terminal] docked-groups`, and never while the terminal panel itself is in this dock
+    // (its own group already owns every tab there).
+    let right_group = {
+        let panel = panel.clone();
+        create_memo(move |_| {
+            docked_groups.get()
+                && panel.terminal_dock(true) != Dock::Right
+                && panel.is_container_shown(&PanelContainerPosition::Right, true)
+                && workspaces.with(|set| {
+                    set.active()
+                        .map(|workspace| {
+                            !workspace.docks().strip(Dock::Right).is_empty()
+                        })
+                        .unwrap_or(false)
+                })
+        })
+    };
+
     let center = {
         let window_tab_data = window_tab_data.clone();
         let bottom_height = bottom_height.clone();
@@ -2742,12 +2763,23 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         let bottom_height = bottom_height.clone();
         let in_right = window_tab_data.panel.editor_in_right;
         let right_slot = window_tab_data.panel.editor_right_slot;
+        let terminal_right_slot = window_tab_data.panel.terminal_right_slot;
+        let right_group = right_group;
         stack((
             slot_placeholder(right_slot).style(move |s| {
                 s.width_pct(100.0)
                     .min_height(0.0)
                     .flex_grow(1.0f32)
                     .apply_if(!in_right.get(), |s| s.hide())
+            }),
+            // The right dock's terminal group, above that dock's panels. Hidden with the
+            // setting off or no tab recorded here, so the default layout is untouched.
+            slot_placeholder(terminal_right_slot).style(move |s| {
+                s.width_pct(100.0)
+                    .min_height(0.0)
+                    .flex_grow(1.0f32)
+                    .border_bottom(1.0)
+                    .apply_if(!right_group.get(), |s| s.hide())
             }),
             panel_container_view(window_tab_data, PanelContainerPosition::Right),
             empty().style(move |s| {

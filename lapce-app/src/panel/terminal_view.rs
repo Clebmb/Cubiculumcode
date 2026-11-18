@@ -47,9 +47,16 @@ use crate::surface::{Dock, SurfaceId};
 /// panel's group keeps every tab the stage does not, so no tab can fall out of both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TerminalGroup {
+    /// Every tab of the panel, whatever dock holds it: the projection while grouping is
+    /// off, and the whole list a non-grouped render shows.
     All,
-    Primary,
-    Stage,
+    /// The tabs of the dock the terminal panel itself occupies.
+    ///
+    /// Kept apart from `Dock` because the panel can move while these bars stay mounted:
+    /// this group follows the panel rather than the dock it was built for.
+    Panel,
+    /// A group in a dock that has a placeholder of its own, such as the stage.
+    Dock(Dock),
 }
 
 /// The tabs one group renders, plus the focused tab within that list.
@@ -74,13 +81,13 @@ impl GroupTabs {
 
 /// Whether a dock renders a terminal group of its own.
 ///
-/// The stage always does, and so does the dock the terminal panel occupies. A dock with
-/// no placeholder of its own — the rail, or the right dock while the panel sits in the
-/// bottom — does not: every path that parks a tab (`sync_terminal_dock`,
-/// `move_terminal_tab_to_dock`) keeps tabs out of it, and a record that still names one
-/// renders in the panel's group rather than hiding its terminal.
-fn renders_group(dock: Dock, panel_dock: Dock) -> bool {
-    dock == Dock::Stage || dock == panel_dock
+/// The dock the terminal panel occupies always does, and so does every dock in `hosted` —
+/// the docks that reserve space for a group of their own (`WindowTabData::hosted_terminal_docks`:
+/// the stage, and the right dock while it is shown). A dock with no placeholder — the rail,
+/// or the right dock while it is collapsed — does not: a record that still names one renders
+/// in the panel's group rather than hiding its terminal.
+fn renders_group(dock: Dock, panel_dock: Dock, hosted: &[Dock]) -> bool {
+    dock == panel_dock || hosted.contains(&dock)
 }
 
 /// Indices of the tabs a group keeps, plus the focused index within that result.
@@ -94,8 +101,8 @@ fn renders_group(dock: Dock, panel_dock: Dock) -> bool {
 /// is a projection of the panel's tab list onto it.
 ///
 /// `grouped` is `[terminal] docked-groups`. With it off only the panel's group renders;
-/// the stage group renders nothing even though it stays mounted. That part is not
-/// cosmetic: both bars are always in the view tree, so a stage group that listed every
+/// every other group renders nothing even though it stays mounted. That part is not
+/// cosmetic: those bars are always in the view tree, so a stage group that listed every
 /// tab would mount a second `TerminalView` for it — two views on one `TermId`, each of
 /// them closing the shell on drop. The same holds while the panel itself sits in the
 /// stage, where its own group already owns every tab.
@@ -105,22 +112,33 @@ fn group_indices(
     active: usize,
     grouped: bool,
     panel_dock: Dock,
+    hosted: &[Dock],
 ) -> (Vec<usize>, usize) {
     let kept: Vec<usize> = (0..docks.len())
         .filter(|index| match group {
             TerminalGroup::All => true,
-            TerminalGroup::Stage => {
-                grouped && panel_dock != Dock::Stage
-                    && docks[*index] == Some(Dock::Stage)
-            }
             // The panel's group takes the tabs recorded in it, and every tab recorded in a
             // dock that draws no group, so a stale record cannot hide a terminal.
-            TerminalGroup::Primary => {
+            TerminalGroup::Panel => {
                 !grouped
+                    || panel_dock == Dock::Stage
                     || match docks[*index] {
-                        Some(dock) => dock == panel_dock || !renders_group(dock, panel_dock),
+                        Some(dock) => {
+                            dock == panel_dock
+                                || !renders_group(dock, panel_dock, hosted)
+                        }
                         None => true,
                     }
+            }
+            // Any other group keeps exactly the tabs recorded in its dock. While grouping
+            // is off there is one group, and while the panel sits in the stage its own
+            // group already owns every tab.
+            TerminalGroup::Dock(dock) => {
+                grouped
+                    && panel_dock != Dock::Stage
+                    && panel_dock != dock
+                    && renders_group(dock, panel_dock, hosted)
+                    && docks[*index] == Some(dock)
             }
         })
         .collect();
@@ -143,15 +161,23 @@ fn content_rect(slot: Rect, bar_height: f64) -> Rect {
 ///
 /// Pure for the same reason. Grouping off means one group, the panel's; so does the panel
 /// sitting in the stage, where `sync_terminal_dock` records every tab and the stage bar is
-/// hidden as a duplicate. A record naming any other dock than the stage also lands in the
-/// panel's group, because that is the only other group there is.
-fn group_for(tab_dock: Option<Dock>, grouped: bool, panel_dock: Dock) -> TerminalGroup {
+/// hidden as a duplicate. A record naming a dock that reserves a group (a `hosted` dock:
+/// the stage, the right dock while it is shown) joins that group; anything else — the rail,
+/// a closed right dock — lands in the panel's group, which is the one that always renders.
+fn group_for(
+    tab_dock: Option<Dock>,
+    grouped: bool,
+    panel_dock: Dock,
+    hosted: &[Dock],
+) -> TerminalGroup {
     if !grouped || panel_dock == Dock::Stage {
-        return TerminalGroup::Primary;
+        return TerminalGroup::Panel;
     }
     match tab_dock {
-        Some(Dock::Stage) => TerminalGroup::Stage,
-        _ => TerminalGroup::Primary,
+        Some(dock) if dock != panel_dock && renders_group(dock, panel_dock, hosted) => {
+            TerminalGroup::Dock(dock)
+        }
+        _ => TerminalGroup::Panel,
     }
 }
 
@@ -184,22 +210,40 @@ fn recorded_docks(
 /// `terminal_dock`, so this is the only place a dock turns into a rectangle.
 fn slot_for(panel: &PanelData, group: TerminalGroup) -> Rect {
     match group {
-        TerminalGroup::Stage => panel.terminal_stage_slot.get(),
-        _ if panel.terminal_dock(true) == Dock::Stage => {
-            panel.terminal_stage_slot.get()
+        TerminalGroup::Dock(Dock::Stage) => panel.terminal_stage_slot.get(),
+        TerminalGroup::Dock(Dock::Right) => panel.terminal_right_slot.get(),
+        // A dock with no placeholder has nothing to show, so its group is empty anyway.
+        TerminalGroup::Dock(_) => Rect::ZERO,
+        TerminalGroup::Panel | TerminalGroup::All => {
+            if panel.terminal_dock(true) == Dock::Stage {
+                panel.terminal_stage_slot.get()
+            } else {
+                panel.terminal_slot.get()
+            }
         }
-        _ => panel.terminal_slot.get(),
+    }
+}
+
+/// The signal a group's bar publishes its measured height into.
+///
+/// One per group, because the bars sit at different rectangles: a tab's content starts
+/// below its own group's bar, not below whichever bar was measured last.
+fn group_bar_height(panel: &PanelData, group: TerminalGroup) -> RwSignal<f32> {
+    match group {
+        TerminalGroup::Dock(Dock::Stage) => panel.terminal_stage_bar_height,
+        TerminalGroup::Dock(Dock::Right) => panel.terminal_right_bar_height,
+        _ => panel.terminal_bar_height,
     }
 }
 
 /// Whether a single tab may be re-docked onto `target`.
 ///
-/// Only a dock that renders a group of its own takes a lone tab: the stage, which has its
-/// own placeholder, or the dock the panel itself occupies. Every other dock has no
-/// placeholder yet (`docs/terminal-groups.md`, step 4), so recording the move there would
-/// leave a strip naming a group that is never drawn.
-pub(crate) fn tab_dock_accepted(target: Dock, panel_dock: Dock) -> bool {
-    target == Dock::Stage || target == panel_dock
+/// Only a dock that renders a group of its own takes a lone tab: one with a placeholder,
+/// which is the dock the panel occupies plus every hosted dock (`hosted_terminal_docks`).
+/// Every other dock has nowhere to draw the group, so recording the move there would leave
+/// a strip naming a group that is never drawn.
+pub(crate) fn tab_dock_accepted(target: Dock, panel_dock: Dock, hosted: &[Dock]) -> bool {
+    renders_group(target, panel_dock, hosted)
 }
 
 /// The group one tab belongs to, read reactively from the same inputs as `group_tabs`.
@@ -210,12 +254,13 @@ fn tab_group(
 ) -> TerminalGroup {
     let grouped = window_tab_data.common.config.get().terminal.docked_groups;
     let panel_dock = window_tab_data.panel.terminal_dock(true);
+    let hosted = window_tab_data.hosted_terminal_docks();
     let id = TerminalTabInfo::surface_id(tab);
     let dock = recorded_docks(window_tab_data, workspace, &[id])
         .first()
         .copied()
         .flatten();
-    group_for(dock, grouped, panel_dock)
+    group_for(dock, grouped, panel_dock, &hosted)
 }
 
 /// The tab a group shows, by identity. `None` when the group holds no tabs.
@@ -259,6 +304,7 @@ fn group_tabs(
     // Tracked for the same reason as the setting: moving the panel between docks
     // re-partitions the groups, and both bars read this.
     let panel_dock = window_tab_data.panel.terminal_dock(true);
+    let hosted = window_tab_data.hosted_terminal_docks();
 
     terminal.tab_info.with(|info| {
         let ids: Vec<SurfaceId> = info
@@ -267,7 +313,8 @@ fn group_tabs(
             .map(|(_, tab)| TerminalTabInfo::surface_id(tab))
             .collect();
         let docks = recorded_docks(window_tab_data, workspace, &ids);
-        let (kept, active) = group_indices(&docks, group, info.active, docked, panel_dock);
+        let (kept, active) =
+            group_indices(&docks, group, info.active, docked, panel_dock, &hosted);
         let tabs: im::Vector<(RwSignal<usize>, TerminalTabData)> = kept
             .iter()
             .filter_map(|index| info.tabs.get(*index).cloned())
@@ -321,20 +368,28 @@ fn terminal_panel_data_view(
     workspace: Option<WorkspaceId>,
 ) -> impl View {
     let focus = window_tab_data.common.focus;
-    // Two bars and one tab stack, never one tree per group: a tab that changes groups is
-    // the same view at a different rectangle, so the crossing cannot drop its PTY.
+    // One bar per group that can hold a tab, and one tab stack, never a tree per group: a
+    // tab that changes groups is the same view at a different rectangle, so the crossing
+    // cannot drop its PTY. A group whose dock reserves no space stays empty and its bar
+    // stays hidden.
     stack((
         terminal_group_bar(
             window_tab_data.clone(),
             terminal.clone(),
             workspace,
-            TerminalGroup::Primary,
+            TerminalGroup::Panel,
         ),
         terminal_group_bar(
             window_tab_data.clone(),
             terminal.clone(),
             workspace,
-            TerminalGroup::Stage,
+            TerminalGroup::Dock(Dock::Stage),
+        ),
+        terminal_group_bar(
+            window_tab_data.clone(),
+            terminal.clone(),
+            workspace,
+            TerminalGroup::Dock(Dock::Right),
         ),
         terminal_tab_views(window_tab_data, terminal, workspace),
     ))
@@ -360,10 +415,7 @@ fn terminal_group_bar(
 ) -> impl View {
     let panel = window_tab_data.panel.clone();
     let origin = panel.workbench_origin;
-    let bar_height = match group {
-        TerminalGroup::Stage => panel.terminal_stage_bar_height,
-        _ => panel.terminal_bar_height,
-    };
+    let bar_height = group_bar_height(&panel, group);
     let has_tabs = {
         let group_tabs = GroupTabs {
             window_tab_data: window_tab_data.clone(),
@@ -389,7 +441,10 @@ fn terminal_group_bar(
     .style(move |s| {
         let slot = slot_for(&panel, group);
         let origin = origin.get();
-        let shown = group != TerminalGroup::Stage || has_tabs.get();
+        // A group in an extra dock only exists while that dock reserves space for it, so it
+        // stays hidden until it holds a tab. The panel's own group also shows empty: its
+        // bar carries the `+` that opens a terminal.
+        let shown = !matches!(group, TerminalGroup::Dock(_)) || has_tabs.get();
         s.absolute()
             .inset_left((slot.x0 - origin.x) as f32)
             .inset_top((slot.y0 - origin.y) as f32)
@@ -879,10 +934,7 @@ fn terminal_tab_views(
                 );
                 let visible = focused == Some(tab_for_style.terminal_tab_id);
                 let slot = slot_for(&panel, group);
-                let bar_height = match group {
-                    TerminalGroup::Stage => panel.terminal_stage_bar_height.get(),
-                    _ => panel.terminal_bar_height.get(),
-                };
+                let bar_height = group_bar_height(&panel, group).get();
                 let rect = content_rect(slot, bar_height as f64);
                 let origin = origin.get();
                 s.absolute()
@@ -933,6 +985,11 @@ mod tests {
     use crate::surface::Dock;
     use floem::kurbo::Rect;
 
+    /// The docks that reserve a group besides the panel's own in the default layout.
+    const STAGE: &[Dock] = &[Dock::Stage];
+    /// The same, with the right dock open: the third group.
+    const STAGE_AND_RIGHT: &[Dock] = &[Dock::Stage, Dock::Right];
+
     /// One recorded dock per tab, in panel order.
     fn docks(raw: &[Dock]) -> Vec<Option<Dock>> {
         raw.iter().copied().map(Some).collect()
@@ -942,7 +999,14 @@ mod tests {
     fn all_keeps_every_tab_in_order() {
         let recorded = docks(&[Dock::Bottom, Dock::Stage, Dock::Stage]);
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::All, 0, true, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::All,
+                0,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
             (vec![0, 1, 2], 0)
         );
     }
@@ -951,7 +1015,14 @@ mod tests {
     fn the_panel_group_keeps_the_tabs_another_dock_does_not_hold() {
         let recorded = docks(&[Dock::Bottom, Dock::Stage, Dock::Stage]);
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Primary, 0, true, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                0,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
             (vec![0], 0)
         );
     }
@@ -961,8 +1032,102 @@ mod tests {
         // Order follows the panel's tab list, not the strip order: a group is a projection.
         let recorded = docks(&[Dock::Stage, Dock::Bottom, Dock::Stage]);
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Stage, 0, true, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Stage),
+                0,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
             (vec![0, 2], 0)
+        );
+    }
+
+    #[test]
+    fn the_right_group_keeps_only_its_own_tabs() {
+        let recorded = docks(&[Dock::Bottom, Dock::Right, Dock::Stage, Dock::Right]);
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Right),
+                0,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
+            (vec![1, 3], 0),
+            "the right dock is a group of its own while it reserves space"
+        );
+        // The panel's group keeps only its own dock: the stage and the right dock now draw
+        // their tabs themselves.
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                2,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
+            (vec![0], 0)
+        );
+    }
+
+    #[test]
+    fn a_collapsed_right_dock_hands_its_tabs_back_to_the_panel() {
+        // A closed column has no placeholder, so a right record must not hide a tab.
+        let recorded = docks(&[Dock::Bottom, Dock::Right]);
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Right),
+                0,
+                true,
+                Dock::Bottom,
+                STAGE,
+            ),
+            (Vec::new(), 0)
+        );
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                1,
+                true,
+                Dock::Bottom,
+                STAGE,
+            ),
+            (vec![0, 1], 1)
+        );
+    }
+
+    #[test]
+    fn the_panel_in_the_right_dock_owns_every_tab_there() {
+        // The panel's own group and the right dock's are the same place then, so only one
+        // of them may list the tabs or every terminal view is mounted twice.
+        let recorded = docks(&[Dock::Right, Dock::Right]);
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                1,
+                true,
+                Dock::Right,
+                STAGE_AND_RIGHT,
+            ),
+            (vec![0, 1], 1)
+        );
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Right),
+                1,
+                true,
+                Dock::Right,
+                STAGE_AND_RIGHT,
+            ),
+            (Vec::new(), 0)
         );
     }
 
@@ -971,12 +1136,26 @@ mod tests {
         // Nothing places a group in the rail, so a record naming it must not hide a tab.
         let recorded = docks(&[Dock::Rail, Dock::Stage]);
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Primary, 0, true, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                0,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
             (vec![0], 0)
         );
         // A tab the workspace has not recorded at all is in the same position.
         assert_eq!(
-            group_indices(&[None, None], TerminalGroup::Primary, 1, true, Dock::Bottom),
+            group_indices(
+                &[None, None],
+                TerminalGroup::Panel,
+                1,
+                true,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
             (vec![0, 1], 1)
         );
     }
@@ -986,23 +1165,55 @@ mod tests {
         let recorded = docks(&[Dock::Bottom, Dock::Stage, Dock::Stage]);
         // Focus on the last tab, which is the stage group's second entry...
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Stage, 2, true, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Stage),
+                2,
+                true,
+                Dock::Bottom,
+                STAGE,
+            ),
             (vec![1, 2], 1)
         );
         // ...and the panel group, which does not hold it, focuses its own first tab.
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Primary, 2, true, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                2,
+                true,
+                Dock::Bottom,
+                STAGE,
+            ),
             (vec![0], 0)
         );
     }
 
     #[test]
-    fn groups_off_leaves_the_stage_group_empty() {
-        let recorded = docks(&[Dock::Bottom, Dock::Stage, Dock::Stage]);
-        // The stage bar stays mounted with the setting off; it must not list the tabs the
-        // panel's group already renders, or every terminal view is mounted twice.
+    fn groups_off_leaves_the_extra_groups_empty() {
+        let recorded = docks(&[Dock::Bottom, Dock::Stage, Dock::Right]);
+        // Both extra bars stay mounted with the setting off; they must not list the tabs
+        // the panel's group already renders, or every terminal view is mounted twice.
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Stage, 0, false, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Stage),
+                0,
+                false,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
+            (Vec::new(), 0)
+        );
+        assert_eq!(
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Right),
+                0,
+                false,
+                Dock::Bottom,
+                STAGE_AND_RIGHT,
+            ),
             (Vec::new(), 0)
         );
     }
@@ -1012,7 +1223,14 @@ mod tests {
         let recorded = docks(&[Dock::Bottom, Dock::Stage, Dock::Stage]);
         // A stale stage record must not hide tabs while grouping is off.
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Primary, 2, false, Dock::Bottom),
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                2,
+                false,
+                Dock::Bottom,
+                STAGE,
+            ),
             (vec![0, 1, 2], 2)
         );
     }
@@ -1023,49 +1241,85 @@ mod tests {
         // so the panel's group owns them all and the duplicate stage bar stays empty.
         let recorded = docks(&[Dock::Stage, Dock::Stage]);
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Primary, 1, true, Dock::Stage),
+            group_indices(
+                &recorded,
+                TerminalGroup::Panel,
+                1,
+                true,
+                Dock::Stage,
+                STAGE_AND_RIGHT,
+            ),
             (vec![0, 1], 1)
         );
         assert_eq!(
-            group_indices(&recorded, TerminalGroup::Stage, 1, true, Dock::Stage),
+            group_indices(
+                &recorded,
+                TerminalGroup::Dock(Dock::Stage),
+                1,
+                true,
+                Dock::Stage,
+                STAGE_AND_RIGHT,
+            ),
             (Vec::new(), 0)
         );
     }
 
     #[test]
-    fn a_tab_is_a_stage_tab_only_while_grouping_is_on() {
+    fn a_tab_joins_a_group_only_for_a_dock_that_reserves_space() {
         // A stale stage record must not move a tab while grouping is off...
         assert_eq!(
-            group_for(Some(Dock::Stage), false, Dock::Bottom),
-            TerminalGroup::Primary
+            group_for(Some(Dock::Stage), false, Dock::Bottom, STAGE),
+            TerminalGroup::Panel
         );
         // ...nor while the whole panel sits in the stage, where its own group owns every
         // tab (the stage bar is hidden as a duplicate there).
         assert_eq!(
-            group_for(Some(Dock::Stage), true, Dock::Stage),
-            TerminalGroup::Primary
+            group_for(Some(Dock::Stage), true, Dock::Stage, STAGE),
+            TerminalGroup::Panel
         );
         assert_eq!(
-            group_for(Some(Dock::Stage), true, Dock::Bottom),
-            TerminalGroup::Stage
+            group_for(Some(Dock::Stage), true, Dock::Bottom, STAGE),
+            TerminalGroup::Dock(Dock::Stage)
         );
         assert_eq!(
-            group_for(Some(Dock::Bottom), true, Dock::Bottom),
-            TerminalGroup::Primary
+            group_for(Some(Dock::Bottom), true, Dock::Bottom, STAGE),
+            TerminalGroup::Panel
         );
         // An unrecorded tab follows the panel.
-        assert_eq!(group_for(None, true, Dock::Bottom), TerminalGroup::Primary);
+        assert_eq!(
+            group_for(None, true, Dock::Bottom, STAGE),
+            TerminalGroup::Panel
+        );
+        // The right dock joins once it reserves space...
+        assert_eq!(
+            group_for(Some(Dock::Right), true, Dock::Bottom, STAGE_AND_RIGHT),
+            TerminalGroup::Dock(Dock::Right)
+        );
+        // ...and not while it is closed, where the tab stays with the panel.
+        assert_eq!(
+            group_for(Some(Dock::Right), true, Dock::Bottom, STAGE),
+            TerminalGroup::Panel
+        );
+        // The rail never reserves a group.
+        assert_eq!(
+            group_for(Some(Dock::Rail), true, Dock::Bottom, STAGE_AND_RIGHT),
+            TerminalGroup::Panel
+        );
     }
 
     #[test]
-    fn a_single_tab_only_lands_in_the_stage_or_the_panels_own_dock() {
+    fn a_single_tab_lands_where_a_group_reserves_space() {
         // The stage always renders a group of its own...
-        assert!(tab_dock_accepted(Dock::Stage, Dock::Bottom));
+        assert!(tab_dock_accepted(Dock::Stage, Dock::Bottom, STAGE));
         // ...and so does the dock the panel occupies.
-        assert!(tab_dock_accepted(Dock::Bottom, Dock::Bottom));
-        // A dock holding no placeholder takes no lone tab: the record would name a group
-        // that never renders.
-        assert!(!tab_dock_accepted(Dock::Bottom, Dock::Stage));
+        assert!(tab_dock_accepted(Dock::Bottom, Dock::Bottom, STAGE));
+        // The right dock takes one while its column reserves space for the group.
+        assert!(tab_dock_accepted(Dock::Right, Dock::Bottom, STAGE_AND_RIGHT));
+        // A closed right dock, or the rail, takes none: the record would name a group that
+        // never renders.
+        assert!(!tab_dock_accepted(Dock::Right, Dock::Bottom, STAGE));
+        assert!(!tab_dock_accepted(Dock::Rail, Dock::Bottom, STAGE_AND_RIGHT));
+        assert!(!tab_dock_accepted(Dock::Bottom, Dock::Stage, STAGE_AND_RIGHT));
     }
 
     #[test]

@@ -1,10 +1,12 @@
 # Per-dock terminal groups
 
-Status: steps 1–3 are in behind `[terminal] docked-groups` (default off, not yet verified in
-a running window): a tab drags as its own `SurfaceId` and the drop re-docks that one tab.
-Step 4 is half done: group placement and membership both ask in docks now, and a lone tab
-only lands where a group renders, but a dock other than the stage still has no placeholder
-of its own.
+Status: steps 1–4 are in behind `[terminal] docked-groups` (default off, not yet verified in
+a running window): a tab drags as its own `SurfaceId`, the drop re-docks that one tab, and
+three docks can hold a group — the terminal panel's own dock, the stage, and the right dock,
+which reserves a slice above its panels.
+
+No other dock reserves a group; a tab recorded there (or in the right dock while it is
+collapsed) is drawn by the panel's group instead of disappearing.
 Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16, step 2
 mount-once 2026-11-17, step 3 per-tab drag 2026-11-17, step 4 dock-typed placement
 2026-11-17.
@@ -147,8 +149,21 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    the panel-in-stage case and the unrecorded tab. `renders_group` is also the place a
    dock gains a group: give it a placeholder in `slot_for` and the predicate, not the
    projection, is what changes.
-   Second half: a *third* group needs space reserved in some other dock, which is the
-   per-dock `TerminalPanelData` design the risks section describes. Not started.
+   Second half (2026-11-18): the third group. `TerminalGroup` is dock-typed —
+   `Panel` (the dock the panel occupies, dynamic), `Dock(Stage)`, `Dock(Right)` — and the
+   docks that reserve a group are one list, `WindowTabData::hosted_terminal_docks`: the
+   stage always, the right dock while it is shown. `group_indices`, `group_for` and
+   `tab_dock_accepted` all take that list, so a dock gains or loses a group in one place.
+   The right dock reserves space in its column (`PanelData::terminal_right_slot`, an
+   `empty()` above the dock's panels, hidden unless the workspace's right strip holds
+   tabs), and the mounted layer places that group's bar and tabs at that rectangle. A
+   collapsed right dock is not hosted, so its tabs fall back to the panel's group rather
+   than being drawn into a zero-width column. This is the smallest form of the per-dock
+   `TerminalPanelData` design in the risks section: one shared tab store, a placeholder per
+   hosting dock, and no second panel.
+   **Not observed**: the reserved slice's height against the dock's own panels, and the
+   collapse/expand path, were not exercised in a window; the layout defaults are untouched
+   while the setting is off (`slot_placeholder` is hidden and `right_group` is false).
 5. **Persistence. (Done 2026-11-17.)** `TerminalTabSnapshot` gained a `dock` field
    (`Dock` is now `serde` + `Default = Bottom`, written as `"dock":"stage"`), filled from
    the live strip in `WindowTabData::terminal_tabs_for` because a surface id only exists
@@ -173,5 +188,8 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
 
 ## Verification (needs the running app)
 
-Two tabs in the bottom dock; drag one to the right dock; the other stays; both shells keep
-their prompts and scrollback; drag back; restart restores both docks.
+With `[terminal] docked-groups = true`: two tabs in the bottom dock; drag one to the stage
+and one to the right dock; the third stays; every shell keeps its prompt and scrollback;
+drag each back; restart restores all three docks. Independently, the default layout (setting
+off) must still draw the bottom terminal under its bar, and collapsing the right dock with a
+tab parked in it must show that tab in the panel's group rather than an empty column.
