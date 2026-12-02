@@ -1468,6 +1468,14 @@ impl WindowTabData {
                 // graceful close: a crash brought the editor back in the right dock.
                 data.panel.editor_in_right.track();
                 data.panel.terminal_in_stage.track();
+                // Which sections a panel has open is part of the same record, and each is
+                // its own signal: without this, collapsing a section scheduled no save and
+                // only came back collapsed after the next unrelated change.
+                data.panel.sections.with(|sections| {
+                    for (_, open) in sections.iter() {
+                        open.track();
+                    }
+                });
                 data.main_split.splits.track();
                 data.terminals.with(|panels| {
                     for (_, panel) in panels.iter() {
