@@ -252,6 +252,8 @@ impl PanelData {
         self.terminal_in_stage.set(info.terminal_in_stage);
         let mut zones = info.terminal_zones.clone();
         zones.normalise();
+        // The record's ids are the authority: reserve them before anything can split a zone.
+        zones.reserve_ids();
         self.terminal_zones.set(zones);
         // Sections are saved with the record, so they have to come back with it; they used
         // to be captured by `panel_info` and dropped here, which lost every collapsed

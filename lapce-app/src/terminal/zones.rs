@@ -10,8 +10,13 @@
 //! shape. Zone ids are session identities: the saved record carries the tree's shape and
 //! ratios, and the tab-to-zone record arrives with the renderer that reads it.
 
+use floem::kurbo::Rect;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The next id `ZoneId::next` hands out. Restored trees push it forward, so an id read back
+/// from a record is never handed out again in this session.
+static NEXT_ZONE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// The smallest share one side of a split may take.
 pub const MIN_RATIO: f64 = 0.1;
@@ -24,8 +29,16 @@ pub struct ZoneId(u64);
 
 impl ZoneId {
     pub fn next() -> Self {
-        static NEXT_ZONE_ID: AtomicU64 = AtomicU64::new(1);
         Self(NEXT_ZONE_ID.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// Keep a restored id out of `next`'s way.
+    ///
+    /// Zone identity is saved with the tree, so restoring a record has to reserve the ids
+    /// it carries: otherwise the counter starts again at 1 after a relaunch and a split can
+    /// hand out an id the restored tree already uses, landing two zones on one identity.
+    pub fn reserve(self) {
+        NEXT_ZONE_ID.fetch_max(self.0 + 1, Ordering::Relaxed);
     }
 
     pub fn raw(self) -> u64 {
@@ -151,6 +164,96 @@ impl ZoneLayout {
     pub fn normalise(&mut self) {
         if let Some(root) = self.root.as_mut() {
             normalise_node(root);
+        }
+    }
+
+    /// Reserve every id in this tree, so a split after a restore cannot reuse one.
+    pub fn reserve_ids(&self) {
+        for zone in self.leaves() {
+            zone.reserve();
+        }
+    }
+}
+
+/// The window rectangle of every zone, in [`ZoneLayout::leaves`] order.
+///
+/// The root's two rows are handed the two bands the terminal already has -- the stage's row
+/// (`stage`, below the editor) and the bottom row (`dock`) -- so the default two-row layout
+/// draws exactly where it always has, and a split inside either row subdivides that band.
+/// Any other root shape (a full-height column, or a single zone after the others closed)
+/// starts from the area those bands cover, and every split below it is proportional.
+///
+/// A root that is a row split ignores its stored ratio: the two bands are the authority for
+/// those heights, and the existing bottom-dock divider is what resizes them.
+pub fn zone_rects(layout: &ZoneLayout, stage: Rect, dock: Rect) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    let Some(root) = layout.root() else {
+        return rects;
+    };
+    match root {
+        ZoneNode::Split {
+            axis: SplitAxis::Rows,
+            ratio: _,
+            first,
+            second,
+        } => {
+            assign_rects(first, stage, &mut rects);
+            assign_rects(second, dock, &mut rects);
+        }
+        node => assign_rects(node, covered_area(stage, dock), &mut rects),
+    }
+    rects
+}
+
+/// The area the two bands cover, ignoring a band that is not measured.
+///
+/// A band is empty while it holds no group (the stage row with no stage tab, the dock with
+/// another panel shown), and a zero rect at the window's origin would drag the area there.
+fn covered_area(stage: Rect, dock: Rect) -> Rect {
+    let empty = |rect: Rect| rect.width() < 1.0 || rect.height() < 1.0;
+    match (empty(stage), empty(dock)) {
+        (true, true) => Rect::ZERO,
+        (true, false) => dock,
+        (false, true) => stage,
+        (false, false) => stage.union(dock),
+    }
+}
+
+fn assign_rects(node: &ZoneNode, rect: Rect, rects: &mut Vec<Rect>) {
+    match node {
+        ZoneNode::Leaf(_) => rects.push(rect),
+        ZoneNode::Split {
+            axis,
+            ratio,
+            first,
+            second,
+        } => {
+            let (first_rect, second_rect) = split_rect(rect, *axis, *ratio);
+            assign_rects(first, first_rect, rects);
+            assign_rects(second, second_rect, rects);
+        }
+    }
+}
+
+/// Cut `rect` in two at `ratio` along `axis`: first child left of or above the second.
+fn split_rect(rect: Rect, axis: SplitAxis, ratio: f64) -> (Rect, Rect) {
+    let ratio = clamp_ratio(ratio);
+    match axis {
+        SplitAxis::Columns => {
+            let width = rect.width() * ratio;
+            let second_x = rect.x0 + width;
+            (
+                Rect::new(rect.x0, rect.y0, second_x, rect.y1),
+                Rect::new(second_x, rect.y0, rect.x1, rect.y1),
+            )
+        }
+        SplitAxis::Rows => {
+            let height = rect.height() * ratio;
+            let second_y = rect.y0 + height;
+            (
+                Rect::new(rect.x0, rect.y0, rect.x1, second_y),
+                Rect::new(rect.x0, second_y, rect.x1, rect.y1),
+            )
         }
     }
 }
@@ -354,6 +457,81 @@ mod tests {
     }
 
     #[test]
+    fn reserving_a_restored_tree_keeps_new_ids_clear_of_it() {
+        // A record can carry ids the running counter has never reached, which is what a
+        // relaunch looks like.
+        let layout: ZoneLayout = serde_json::from_str(
+            r#"{"root":{"split":{"axis":"rows","ratio":0.5,"first":{"leaf":9000001},"second":{"leaf":9000002}}}}"#,
+        )
+        .unwrap();
+        layout.reserve_ids();
+        let fresh = ZoneId::next();
+        assert!(
+            fresh.raw() > 9000002,
+            "a split after a restore must not reuse a restored id, got {}",
+            fresh.raw()
+        );
+        assert!(!layout.contains(fresh));
+    }
+
+    fn stage_band() -> Rect {
+        Rect::new(300.0, 100.0, 1300.0, 500.0)
+    }
+
+    fn dock_band() -> Rect {
+        Rect::new(300.0, 700.0, 1300.0, 900.0)
+    }
+
+    #[test]
+    fn the_default_rows_draw_where_the_two_bands_are() {
+        let rects = zone_rects(&rows(), stage_band(), dock_band());
+        assert_eq!(rects, vec![stage_band(), dock_band()]);
+    }
+
+    #[test]
+    fn a_split_inside_a_row_divides_that_band_only() {
+        let mut layout = rows();
+        let top = layout.leaves()[0];
+        layout.split(top, SplitAxis::Columns, SplitSide::After);
+
+        let rects = zone_rects(&layout, stage_band(), dock_band());
+        assert_eq!(rects.len(), 3);
+        assert_eq!(rects[0], Rect::new(300.0, 100.0, 800.0, 500.0));
+        assert_eq!(rects[1], Rect::new(800.0, 100.0, 1300.0, 500.0));
+        assert_eq!(rects[2], dock_band(), "the bottom row is untouched");
+    }
+
+    #[test]
+    fn a_full_height_column_starts_from_the_area_the_bands_cover() {
+        let layout: ZoneLayout = serde_json::from_str(
+            r#"{"root":{"split":{"axis":"columns","ratio":0.5,"first":{"leaf":1},"second":{"leaf":2}}}}"#,
+        )
+        .unwrap();
+        // The bands cover y 100..900, so the two columns are full height.
+        assert_eq!(
+            zone_rects(&layout, stage_band(), dock_band()),
+            vec![
+                Rect::new(300.0, 100.0, 800.0, 900.0),
+                Rect::new(800.0, 100.0, 1300.0, 900.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_lone_zone_takes_both_bands_and_an_empty_layout_draws_nothing() {
+        let mut layout = rows();
+        let bottom = layout.leaves()[1];
+        assert!(layout.remove(layout.leaves()[0]));
+        assert_eq!(
+            zone_rects(&layout, stage_band(), dock_band()),
+            vec![Rect::new(300.0, 100.0, 1300.0, 900.0)],
+            "the surviving zone is not left with one band"
+        );
+        assert!(layout.remove(bottom));
+        assert!(zone_rects(&layout, stage_band(), dock_band()).is_empty());
+    }
+
+    #[test]
     fn normalise_keeps_a_ratio_off_both_ends() {
         assert_eq!(clamp_ratio(0.5), 0.5);
         assert_eq!(clamp_ratio(0.0), MIN_RATIO);
@@ -365,5 +543,14 @@ mod tests {
                 .unwrap();
         layout.normalise();
         assert_eq!(axis_and_ratio(&layout).1, MIN_RATIO);
+    }
+
+    #[test]
+    fn an_unmeasured_band_is_ignored_by_the_covered_area() {
+        let rects = zone_rects(&ZoneLayout::empty(), stage_band(), dock_band());
+        assert!(rects.is_empty());
+        assert_eq!(covered_area(Rect::ZERO, dock_band()), dock_band());
+        assert_eq!(covered_area(stage_band(), Rect::ZERO), stage_band());
+        assert_eq!(covered_area(Rect::ZERO, Rect::ZERO), Rect::ZERO);
     }
 }

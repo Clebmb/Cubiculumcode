@@ -205,20 +205,32 @@ fn recorded_docks(
 
 /// The window rectangle a group's bar and content are placed in.
 ///
-/// The primary group follows the dock placeholder, or the stage one while the panel's own
-/// dock is the stage; the stage group is always the stage. Both readings go through
-/// `terminal_dock`, so this is the only place a dock turns into a rectangle.
+/// The zone tree owns the terminal area now: `zones::zone_rects` cuts its leaves out of the
+/// two bands the terminal already has, so the default two rows draw exactly where they did
+/// while a split inside a row subdivides that row's band. A group takes the leaf of the row
+/// it belongs to -- leaf 0 is the stage's row and leaf 1 the bottom row until a tab records
+/// its zone instead of its dock -- and the right dock's group keeps its own reserved slice.
 fn slot_for(panel: &PanelData, group: TerminalGroup) -> Rect {
+    let zone_rect = |index: usize| {
+        crate::terminal::zones::zone_rects(
+            &panel.terminal_zones.get(),
+            panel.terminal_stage_slot.get(),
+            panel.terminal_slot.get(),
+        )
+        .get(index)
+        .copied()
+        .unwrap_or(Rect::ZERO)
+    };
     match group {
-        TerminalGroup::Dock(Dock::Stage) => panel.terminal_stage_slot.get(),
+        TerminalGroup::Dock(Dock::Stage) => zone_rect(0),
         TerminalGroup::Dock(Dock::Right) => panel.terminal_right_slot.get(),
         // A dock with no placeholder has nothing to show, so its group is empty anyway.
         TerminalGroup::Dock(_) => Rect::ZERO,
         TerminalGroup::Panel | TerminalGroup::All => {
             if panel.terminal_dock(true) == Dock::Stage {
-                panel.terminal_stage_slot.get()
+                zone_rect(0)
             } else {
-                panel.terminal_slot.get()
+                zone_rect(1)
             }
         }
     }
