@@ -505,8 +505,6 @@ fn terminal_tab_header(
     let scroll_size = create_rw_signal(Size::ZERO);
     let panel_close = window_tab_data.clone();
     let panel = window_tab_data.panel.clone();
-    // The `+` reads the panel's zone tree, and `panel` itself is moved into the tab views.
-    let new_terminal_panel = panel.clone();
 
     stack((
         scroll(dyn_stack(
