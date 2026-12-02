@@ -27,9 +27,9 @@ pub struct TerminalConfig {
         desc = "Restore saved terminal scrollback after relaunch. Set false to avoid persisting terminal output, which may contain secrets."
     )]
     pub restore_scrollback: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     #[field_names(
-        desc = "Render the terminal tabs of each dock as its own group, so tabs moved to the stage keep their own tab bar. Off by default while the layout is still being verified."
+        desc = "Render the terminal tabs of each dock as its own group, so the stage and the right dock keep their own tab bar. On by default: the stage opens with a terminal of its own."
     )]
     pub docked_groups: bool,
 
@@ -68,7 +68,7 @@ impl Default for TerminalConfig {
             line_height: 0.0,
             copy_on_select: false,
             restore_scrollback: true,
-            docked_groups: false,
+            docked_groups: true,
             profiles: HashMap::new(),
             default_profile: HashMap::new(),
             indexed_colors: Arc::new(HashMap::new()),

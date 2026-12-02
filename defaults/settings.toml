@@ -70,6 +70,7 @@ files-exclude = "**/{.git,.svn,.hg,CVS,.DS_Store,Thumbs.db}" # Glob patterns
 font-family = "JetBrains Mono, monospace"
 font-size = 0
 line-height = 0
+docked-groups = true
 
 [terminal.default-profile]
 macos = "default"

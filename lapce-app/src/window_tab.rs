@@ -229,6 +229,8 @@ pub struct WindowTabData {
     pub panel: PanelData,
     /// Per-workspace panel order, visibility and fractions, restored on activation.
     pub layouts: RwSignal<im::HashMap<WorkspaceId, PanelInfo>>,
+    /// Workspaces whose stage terminal was seeded this session, so closing it stays closed.
+    pub stage_terminal_seeded: RwSignal<im::HashSet<WorkspaceId>>,
     pub terminal: TerminalPanelData,
     /// One terminal panel per workspace; the view shows the active one.
     pub terminals: RwSignal<TerminalPanels>,
@@ -496,6 +498,7 @@ impl WindowTabData {
                 self.sync_terminal_dock();
             }
         }
+        self.ensure_stage_terminal(workspace);
     }
 
     /// Switch to the nth workspace of the active project (0-based).
@@ -820,6 +823,58 @@ impl WindowTabData {
             panel.ensure_tab_with_text(profile, welcome);
         } else {
             panel.ensure_tab(profile);
+        }
+    }
+
+    /// Open the stage's own terminal, so a workspace does not show a blank stage.
+    ///
+    /// Roadmap section 1: "Stage — terminal tab group by default". A workspace used to open
+    /// with one terminal in the bottom dock and an empty area above it. When the grouped
+    /// layout is on and the stage group is empty, one shell is opened there; the panel keeps
+    /// its own tab in the bottom dock, each group renders its own, and no view is rebuilt. A
+    /// workspace whose stage already holds a tab is left exactly as it was, and this happens
+    /// once per workspace per session so closing the stage terminal stays closed.
+    fn ensure_stage_terminal(&self, workspace: WorkspaceId) {
+        if !self.common.config.get_untracked().terminal.docked_groups {
+            return;
+        }
+        if self
+            .stage_terminal_seeded
+            .with_untracked(|seeded| seeded.contains(&workspace))
+        {
+            return;
+        }
+        self.stage_terminal_seeded.update(|seeded| {
+            seeded.insert(workspace);
+        });
+        // The panel itself already sits in the stage, so there is nothing to add.
+        if self.panel.terminal_dock(false) == Dock::Stage {
+            return;
+        }
+        let stage_empty = self
+            .workspaces
+            .with_untracked(|set| {
+                set.get(workspace)
+                    .map(|workspace| workspace.docks().strip(Dock::Stage).tabs().is_empty())
+            })
+            .unwrap_or(true);
+        if !stage_empty {
+            return;
+        }
+        let profile = self
+            .common
+            .config
+            .get_untracked()
+            .terminal
+            .get_default_profile();
+        let tab = self.ensure_workspace_terminal(workspace).new_tab(profile);
+        self.record_terminal_surface(tab.terminal_tab_id);
+        let surface = crate::terminal::panel::TerminalTabInfo::surface_id(&tab);
+        if !self.move_terminal_tab_to_dock(surface, Dock::Stage) {
+            tracing::debug!(
+                "terminal-stage: seed refused surface={}",
+                surface.raw()
+            );
         }
     }
 
@@ -1412,6 +1467,7 @@ impl WindowTabData {
             terminals,
             panel,
             layouts,
+            stage_terminal_seeded: cx.create_rw_signal(im::HashSet::new()),
             file_explorer,
             code_action,
             code_lens: cx.create_rw_signal(None),
@@ -1445,6 +1501,12 @@ impl WindowTabData {
 
         window_tab_data.ensure_active_terminal(welcome);
         window_tab_data.restore_active_layout();
+        if let Some(workspace) = window_tab_data
+            .workspaces
+            .with_untracked(|set| set.active_id())
+        {
+            window_tab_data.ensure_stage_terminal(workspace);
+        }
 
         // Persist durable state within 750 ms so a crash does not lose the
         // project/workspace layout or recent output. Only one save may be pending:
