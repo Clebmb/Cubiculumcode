@@ -996,6 +996,11 @@ impl WindowTabData {
                         if record.dock != Dock::Bottom {
                             moved |= docks.move_surface(surface, record.dock);
                         }
+                        // The zone is set after the move: moving a surface clears it, so the
+                        // restored placement is what decides where the tab draws.
+                        if docks.set_zone(surface, record.zone) {
+                            moved = true;
+                        }
                     }
                     if moved {
                         self.workspaces.update(|set| {
@@ -3911,6 +3916,7 @@ impl WindowTabData {
             if let Some(docks) = docks {
                 for (surface, tab) in tagged.iter_mut() {
                     tab.dock = docks.dock_of(*surface).unwrap_or(Dock::Bottom);
+                    tab.zone = docks.zone_of(*surface);
                 }
             }
             let tabs = tagged.into_iter().map(|(_, tab)| tab).collect();

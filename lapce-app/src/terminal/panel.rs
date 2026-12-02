@@ -560,9 +560,10 @@ impl TerminalPanelData {
                             SplitAxis::Row => TerminalSplitSnapshot::Row,
                             SplitAxis::Column => TerminalSplitSnapshot::Column,
                         },
-                        // The panel does not know which dock holds a tab; the caller reads
-                        // that from the workspace's strips and fills it in.
+                        // The panel does not know which dock or zone holds a tab; the caller
+                        // reads both from the workspace's strips and fills them in.
                         dock: Dock::Bottom,
+                        zone: None,
                     },
                 ));
             }

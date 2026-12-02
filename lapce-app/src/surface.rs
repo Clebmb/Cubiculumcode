@@ -158,6 +158,12 @@ pub struct Surface {
     kind: SurfaceKind,
     title: String,
     dirty: bool,
+    /// The zone this tab has been placed in, when it was placed explicitly.
+    ///
+    /// `None` means "wherever its dock projects to", which is what every tab saved before
+    /// zones existed carries: the stage row and the bottom row still take those tabs, so an
+    /// older record comes back in the same places.
+    zone: Option<crate::terminal::zones::ZoneId>,
 }
 
 impl Surface {
@@ -167,6 +173,7 @@ impl Surface {
             kind,
             title: title.into(),
             dirty: false,
+            zone: None,
         }
     }
 
@@ -196,6 +203,14 @@ impl Surface {
 
     pub fn set_title(&mut self, title: impl Into<String>) {
         self.title = title.into();
+    }
+
+    pub fn zone(&self) -> Option<crate::terminal::zones::ZoneId> {
+        self.zone
+    }
+
+    pub fn set_zone(&mut self, zone: Option<crate::terminal::zones::ZoneId>) {
+        self.zone = zone;
     }
 }
 
@@ -271,6 +286,10 @@ impl TabStrip {
 
     pub fn tabs(&self) -> &[Surface] {
         &self.tabs
+    }
+
+    pub fn tabs_mut(&mut self) -> &mut [Surface] {
+        &mut self.tabs
     }
 
     pub fn len(&self) -> usize {
@@ -500,11 +519,45 @@ impl DockSet {
         if from == to {
             return false;
         }
-        let Some(surface) = self.strip_mut(from).take(id) else {
+        let Some(mut surface) = self.strip_mut(from).take(id) else {
             return false;
         };
+        // A new dock is a new projection: the zone the tab carried belonged to where it
+        // was, so the dock decides its row again until a drop places it in a zone.
+        surface.set_zone(None);
         self.strip_mut(to).push(surface);
         true
+    }
+
+    /// The zone a surface was placed in explicitly, if any.
+    pub fn zone_of(&self, id: SurfaceId) -> Option<crate::terminal::zones::ZoneId> {
+        Dock::ALL.into_iter().find_map(|dock| {
+            self.strip(dock)
+                .tabs()
+                .iter()
+                .find(|surface| surface.id() == id)
+                .and_then(|surface| surface.zone())
+        })
+    }
+
+    /// Put a surface in a zone, or clear it (`None`) so its dock projects it again.
+    pub fn set_zone(
+        &mut self,
+        id: SurfaceId,
+        zone: Option<crate::terminal::zones::ZoneId>,
+    ) -> bool {
+        for dock in Dock::ALL {
+            if let Some(surface) = self
+                .strip_mut(dock)
+                .tabs_mut()
+                .iter_mut()
+                .find(|surface| surface.id() == id)
+            {
+                surface.set_zone(zone);
+                return true;
+            }
+        }
+        false
     }
 
     /// Move every listed surface that exists into `dock`, leaving the rest alone.
@@ -911,5 +964,32 @@ mod tests {
         assert_eq!(SurfaceId::from_raw(7).raw(), 7);
         assert!(SurfaceKind::Terminal.is_terminal());
         assert!(!SurfaceKind::Editor.is_terminal());
+    }
+}
+
+#[cfg(test)]
+mod zone_tests {
+    use super::*;
+    use crate::terminal::zones::ZoneId;
+
+    #[test]
+    fn a_surface_keeps_its_zone_until_it_changes_dock() {
+        let mut docks = DockSet::new();
+        let surface = Surface::open(SurfaceKind::Terminal, "term");
+        let id = surface.id();
+        docks.strip_mut(Dock::Bottom).push(surface);
+
+        let zone = ZoneId::next();
+        assert!(docks.set_zone(id, Some(zone)));
+        assert_eq!(docks.zone_of(id), Some(zone));
+
+        assert!(docks.move_surface(id, Dock::Stage));
+        assert_eq!(
+            docks.zone_of(id),
+            None,
+            "a moved tab is projected from its new dock again"
+        );
+
+        assert!(!docks.set_zone(SurfaceId::next(), Some(zone)));
     }
 }

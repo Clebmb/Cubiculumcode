@@ -202,6 +202,10 @@ pub struct TerminalTabSnapshot {
     /// records, which restore into the bottom dock.
     #[serde(default)]
     pub dock: Dock,
+    /// The zone this tab was placed in, when it was placed explicitly rather than by its
+    /// dock. Absent in older records, which fall back to the dock projection.
+    #[serde(default)]
+    pub zone: Option<crate::terminal::zones::ZoneId>,
 }
 
 #[derive(Deserialize)]
@@ -215,6 +219,8 @@ enum TerminalTabSnapshotRepr {
         split_axis: TerminalSplitSnapshot,
         #[serde(default)]
         dock: Dock,
+        #[serde(default)]
+        zone: Option<crate::terminal::zones::ZoneId>,
     },
     One {
         #[serde(default)]
@@ -227,6 +233,8 @@ enum TerminalTabSnapshotRepr {
         title_from_shell: bool,
         #[serde(default)]
         dock: Dock,
+        #[serde(default)]
+        zone: Option<crate::terminal::zones::ZoneId>,
     },
 }
 
@@ -241,11 +249,13 @@ impl<'de> Deserialize<'de> for TerminalTabSnapshot {
                 active,
                 split_axis,
                 dock,
+                zone,
             } => Self {
                 panes,
                 active,
                 split_axis,
                 dock,
+                zone,
             },
             TerminalTabSnapshotRepr::One {
                 profile,
@@ -253,6 +263,7 @@ impl<'de> Deserialize<'de> for TerminalTabSnapshot {
                 cwd,
                 title_from_shell,
                 dock,
+                zone,
             } => Self {
                 panes: vec![TerminalPaneSnapshot {
                     profile,
@@ -264,6 +275,7 @@ impl<'de> Deserialize<'de> for TerminalTabSnapshot {
                 active: 0,
                 split_axis: TerminalSplitSnapshot::Row,
                 dock,
+                zone,
             },
         })
     }
@@ -328,6 +340,22 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_tab_snapshot_keeps_its_zone() {
+        let zone = crate::terminal::zones::ZoneId::next();
+        let snapshot = TerminalTabSnapshot {
+            zone: Some(zone),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&snapshot).unwrap();
+        let parsed: TerminalTabSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.zone, Some(zone), "a placed tab keeps its zone");
+
+        // A record from before zones existed has no zone and falls back to its dock.
+        let older: TerminalTabSnapshot = serde_json::from_str(r#"{"panes":[]}"#).unwrap();
+        assert_eq!(older.zone, None);
+    }
+
+    #[test]
     fn terminal_tab_snapshot_round_trips() {
         let tab = TerminalTabSnapshot {
             panes: vec![
@@ -349,6 +377,7 @@ mod tests {
             active: 1,
             split_axis: TerminalSplitSnapshot::Column,
             dock: Dock::Stage,
+            zone: None,
         };
         let json = serde_json::to_string(&tab).unwrap();
         assert!(json.contains("\"dock\":\"stage\""), "dock is written: {json}");
