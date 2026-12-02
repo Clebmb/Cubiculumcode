@@ -46,6 +46,32 @@ pub struct TerminalTabInfo {
     pub tabs: im::Vector<(RwSignal<usize>, TerminalTabData)>,
 }
 
+/// Where a tab dropped on a tab bar lands.
+///
+/// `from` and `hovered` index the panel's tab list, which is what a group bar renders, and
+/// `after` says which half of the hovered tab the pointer was on. The result is the final
+/// index after remove-then-insert, which is what [`TerminalTabInfo::reorder`] takes; `None`
+/// means the drop would not change anything. A drop on the near half of a direct neighbour
+/// is a no-op, so a wiggle in place never reorders a strip.
+pub fn reorder_target(
+    len: usize,
+    from: usize,
+    hovered: usize,
+    after: bool,
+) -> Option<usize> {
+    if len < 2 || from >= len || hovered >= len || from == hovered {
+        return None;
+    }
+    let to = match (after, from < hovered) {
+        // Removing the dragged tab first shifts everything after it left by one.
+        (false, true) => hovered - 1,
+        (false, false) => hovered,
+        (true, true) => hovered,
+        (true, false) => hovered + 1,
+    };
+    (to < len && to != from).then_some(to)
+}
+
 impl TerminalTabInfo {
     /// Project the terminal tabs into a surface strip, mirroring the editor side.
     ///
@@ -63,6 +89,31 @@ impl TerminalTabInfo {
     /// about which tab a surface id means.
     pub fn surface_id(tab: &TerminalTabData) -> SurfaceId {
         SurfaceId::from_parts(SurfaceKind::Terminal, tab.terminal_tab_id.to_raw())
+    }
+
+    /// Move the tab at `from` to `to`.
+    ///
+    /// This is the panel's tab list, which every group bar renders (a group is the list
+    /// filtered by dock), so a reorder is a list move and nothing is rebuilt. Focus follows
+    /// the tab's identity rather than its index, exactly like `TabStrip::reorder`.
+    pub fn reorder(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.tabs.len() || to >= self.tabs.len() || from == to {
+            return false;
+        }
+        let active = self
+            .tabs
+            .get(self.active)
+            .map(|(_, tab)| tab.terminal_tab_id);
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        self.active = active
+            .and_then(|id| {
+                self.tabs
+                    .iter()
+                    .position(|(_, tab)| tab.terminal_tab_id == id)
+            })
+            .unwrap_or(0);
+        true
     }
 
     /// The surface ids of the open tabs, in tab order.
@@ -1447,6 +1498,35 @@ fn is_shell_executable_title(title: &str) -> bool {
 /// kept away from the PTY.
 fn is_terminal_command(command: &str) -> bool {
     command == "search_terminal"
+}
+
+#[cfg(test)]
+mod reorder_tests {
+    use super::reorder_target;
+
+    #[test]
+    fn a_drop_lands_on_the_side_of_the_tab_under_the_pointer() {
+        // [A, B, C, D], dragging A: the right half of C puts it after C, the left half
+        // before C. The index is the final one, after the dragged tab is removed.
+        assert_eq!(reorder_target(4, 0, 2, true), Some(2));
+        assert_eq!(reorder_target(4, 0, 2, false), Some(1));
+    }
+
+    #[test]
+    fn a_drop_before_its_own_neighbour_is_a_no_op() {
+        // Swinging a tab onto the near half of the tab it already touches must not move it.
+        assert_eq!(reorder_target(4, 1, 2, false), None);
+        assert_eq!(reorder_target(4, 1, 0, true), None);
+        // Dropping a tab on itself is never a reorder either.
+        assert_eq!(reorder_target(4, 2, 2, true), None);
+        assert_eq!(reorder_target(1, 0, 0, true), None);
+    }
+
+    #[test]
+    fn the_far_half_of_the_last_tab_moves_a_tab_to_the_end() {
+        assert_eq!(reorder_target(4, 2, 3, true), Some(3));
+        assert_eq!(reorder_target(4, 0, 3, false), Some(2));
+    }
 }
 
 #[cfg(test)]

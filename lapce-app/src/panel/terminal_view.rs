@@ -511,6 +511,12 @@ fn terminal_tab_header(
                 // The drag payload names the tab by surface, so it is read before `tab` is
                 // moved into the title and status closures.
                 let surface = TerminalTabInfo::surface_id(&tab);
+                // Where a drop on this tab would put the dragged one: the near half inserts
+                // before it, the far half after it. This is the editor tab bar's drop
+                // indicator, applied to a terminal group.
+                let drop_side: RwSignal<Option<bool>> = create_rw_signal(None);
+                let tab_width = create_rw_signal(0.0);
+                let reorder_data = panel_close.clone();
 
                 let title = {
                     let tab = tab.clone();
@@ -662,7 +668,31 @@ fn terminal_tab_header(
                             .size_pct(100.0, 100.0)
                             .pointer_events_none()
                     }),
+                    empty().style(move |s| {
+                        let side = drop_side.get();
+                        s.absolute()
+                            .width(3.0)
+                            .height_full()
+                            .apply_if(side.is_none(), |s| s.hide())
+                            .inset_left(if side == Some(true) {
+                                0.0
+                            } else {
+                                tab_width.get() - 3.0
+                            })
+                            .background(
+                                config
+                                    .get()
+                                    .color(LapceColor::LAPCE_TAB_ACTIVE_UNDERLINE)
+                                    .multiply_alpha(0.5),
+                            )
+                    }),
                 ))
+                .on_resize(move |rect| {
+                    let width = rect.size().width;
+                    if tab_width.get_untracked() != width {
+                        tab_width.set(width);
+                    }
+                })
                 .style(|s| s.cursor(CursorStyle::Pointer))
                 .draggable()
                 .on_event_stop(EventListener::DragStart, {
@@ -729,6 +759,44 @@ fn terminal_tab_header(
                         }
                     },
                 )
+                .on_event_stop(EventListener::DragOver, move |event| {
+                    // Only a tab payload reorders a bar; a panel or a file tab passes through
+                    // to the dock's drop zone underneath.
+                    let is_tab = dragging.with_untracked(|dragging| {
+                        matches!(dragging, Some(DragContent::Surface(_)))
+                    });
+                    if !is_tab {
+                        return;
+                    }
+                    if let Event::PointerMove(pointer_event) = event {
+                        let left = pointer_event.pos.x < tab_width.get_untracked() / 2.0;
+                        if drop_side.get_untracked() != Some(left) {
+                            drop_side.set(Some(left));
+                        }
+                    }
+                })
+                .on_event(EventListener::Drop, move |event| {
+                    let Some(DragContent::Surface(from)) = dragging.get_untracked()
+                    else {
+                        return EventPropagation::Continue;
+                    };
+                    drop_side.set(None);
+                    let Event::PointerUp(pointer_event) = event else {
+                        return EventPropagation::Continue;
+                    };
+                    let after = pointer_event.pos.x >= tab_width.get_untracked() / 2.0;
+                    // A tab from another group is refused here, so the dock's drop zone can
+                    // move it to this dock; the same bar means a reorder, and the shell
+                    // keeps running.
+                    if reorder_data.reorder_terminal_tab(from, surface, after) {
+                        EventPropagation::Stop
+                    } else {
+                        EventPropagation::Continue
+                    }
+                })
+                .on_event_stop(EventListener::DragLeave, move |_| {
+                    drop_side.set(None);
+                })
             },
         ))
         .on_resize(move |rect| {

@@ -4259,6 +4259,99 @@ impl WindowTabData {
         moved
     }
 
+    /// Reorder one terminal tab inside its own group.
+    ///
+    /// A drop on the near or far half of a neighbouring tab is a reorder, not a re-dock: the
+    /// tab keeps its surface, its panes and its shell, and only its position in the panel's
+    /// tab list (which every group bar renders) and in the dock's strip changes. A drop that
+    /// would cross docks is refused here without touching anything, so the drop zones can
+    /// move the tab instead.
+    pub(crate) fn reorder_terminal_tab(
+        &self,
+        from: SurfaceId,
+        hovered: SurfaceId,
+        after: bool,
+    ) -> bool {
+        let dock = self.workspaces.get_untracked().active_id().and_then(|id| {
+            self.workspaces
+                .get_untracked()
+                .get(id)
+                .and_then(|workspace| {
+                    let docks = workspace.docks();
+                    (docks.dock_of(from) == docks.dock_of(hovered))
+                        .then(|| docks.dock_of(from))
+                        .flatten()
+                })
+        });
+        let Some(dock) = dock else {
+            tracing::debug!(
+                "terminal-drag: reorder refused from={} hovered={}",
+                from.raw(),
+                hovered.raw(),
+            );
+            return false;
+        };
+
+        let terminal = self.active_terminal();
+        let mut moved = false;
+        terminal.tab_info.update(|info| {
+            let index_of = |id: SurfaceId| {
+                info.tabs
+                    .iter()
+                    .position(|(_, tab)| {
+                        crate::terminal::panel::TerminalTabInfo::surface_id(tab) == id
+                    })
+            };
+            let (Some(from_index), Some(hovered_index)) = (index_of(from), index_of(hovered))
+            else {
+                return;
+            };
+            if let Some(to) = crate::terminal::panel::reorder_target(
+                info.tabs.len(),
+                from_index,
+                hovered_index,
+                after,
+            ) {
+                moved = info.reorder(from_index, to);
+            }
+        });
+        if !moved {
+            return false;
+        }
+
+        // The strip is the record the dock hands back on restore and when a tab is dropped on
+        // another dock, so it has to agree with what the bar now shows.
+        self.workspaces.update(|workspaces| {
+            if let Some(workspace) = workspaces.active_mut() {
+                let strip = workspace.docks_mut().strip_mut(dock);
+                let ids: Vec<SurfaceId> =
+                    strip.tabs().iter().map(|surface| surface.id()).collect();
+                let (Some(from_index), Some(hovered_index)) = (
+                    ids.iter().position(|id| *id == from),
+                    ids.iter().position(|id| *id == hovered),
+                ) else {
+                    return;
+                };
+                if let Some(to) = crate::terminal::panel::reorder_target(
+                    ids.len(),
+                    from_index,
+                    hovered_index,
+                    after,
+                ) {
+                    strip.reorder(from_index, to);
+                }
+            }
+        });
+        tracing::debug!(
+            "terminal-drag: Drop reorder from={} onto={} after={}",
+            from.raw(),
+            hovered.raw(),
+            after,
+        );
+        self.capture_active_layout();
+        true
+    }
+
     /// The docks that reserve space for a terminal group of their own.
     ///
     /// The stage always does: it has a placeholder in the center column. The right dock

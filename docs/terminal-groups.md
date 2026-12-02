@@ -174,6 +174,19 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
    `stage` and parses it back, a record without a dock gets `Bottom`, and the flat form
    still parses.
 
+6. **Reordering inside a group. (Done 2026-12-02.)** A tab dropped on the near or far half of
+   a neighbour in the *same* bar reorders instead of re-docking. `reorder_target` (pure, three
+   tests) turns the drop side into the final index after remove-then-insert;
+   `TerminalTabInfo::reorder` moves the tab in the panel's list, which is the order every bar
+   renders, and keeps focus on the tab that had it (by id, like `TabStrip::reorder`); and
+   `WindowTabData::reorder_terminal_tab` reorders the dock's strip too, so the record the dock
+   hands back on restore agrees with the bar. A drop on another group's bar is refused there and
+   falls through to that dock's drop zone, which re-docks the tab as before. Dropping on the near
+   half of a direct neighbour is a no-op, so a wiggle in place cannot shuffle a strip. Each bar
+   draws a 3 px indicator on the side the tab would land on, mirroring the editor tab bar. Only
+   reachable while `[terminal] docked-groups` is on, because that is when a tab drags as a surface
+   at all.
+
 ## Risks
 
 - Focus routing: `Focus::Panel(PanelKind::Terminal)` must become "focused terminal
@@ -190,6 +203,8 @@ the `Focus::Panel(PanelKind::Terminal)` addressing (about 30 sites, see `surface
 
 With `[terminal] docked-groups = true`: two tabs in the bottom dock; drag one to the stage
 and one to the right dock; the third stays; every shell keeps its prompt and scrollback;
-drag each back; restart restores all three docks. Independently, the default layout (setting
+drag each back; restart restores all three docks. Drag one tab onto the far half of another in
+the same bar — it takes that place, the shell keeps running, and the indicator follows the
+pointer; then drop it on another group's bar — it changes dock rather than reordering. Independently, the default layout (setting
 off) must still draw the bottom terminal under its bar, and collapsing the right dock with a
 tab parked in it must show that tab in the panel's group rather than an empty column.
