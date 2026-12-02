@@ -19,7 +19,7 @@ use lsp_types::{DiagnosticSeverity, ProgressToken};
 use crate::{
     app::clickable_icon,
     command::WorkbenchCommand,
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     editor::EditorData,
     listener::Listener,
     palette::kind::PaletteKind,
@@ -127,7 +127,7 @@ pub fn status(
                     .selectable(false)
             }),
             stack((
-                svg(move || config.get().ui_svg(LapceIcons::SCM)).style(move |s| {
+                svg(move || config.get().ui_svg(Icons::SCM)).style(move |s| {
                     let config = config.get();
                     let icon_size = config.ui.icon_size() as f32;
                     s.size(icon_size, icon_size)
@@ -171,7 +171,7 @@ pub fn status(
             {
                 let panel = panel.clone();
                 stack((
-                    svg(move || config.get().ui_svg(LapceIcons::ERROR)).style(
+                    svg(move || config.get().ui_svg(Icons::ERROR)).style(
                         move |s| {
                             let config = config.get();
                             let size = config.ui.icon_size() as f32;
@@ -190,7 +190,7 @@ pub fn status(
                                 .selectable(false)
                         },
                     ),
-                    svg(move || config.get().ui_svg(LapceIcons::WARNING)).style(
+                    svg(move || config.get().ui_svg(Icons::WARNING)).style(
                         move |s| {
                             let config = config.get();
                             let size = config.ui.icon_size() as f32;
@@ -292,9 +292,9 @@ pub fn status(
                         if panel
                             .is_container_shown(&PanelContainerPosition::Left, true)
                         {
-                            LapceIcons::SIDEBAR_LEFT
+                            Icons::SIDEBAR_LEFT
                         } else {
-                            LapceIcons::SIDEBAR_LEFT_OFF
+                            Icons::SIDEBAR_LEFT_OFF
                         }
                     }
                 };
@@ -318,9 +318,9 @@ pub fn status(
                             &PanelContainerPosition::Bottom,
                             true,
                         ) {
-                            LapceIcons::LAYOUT_PANEL
+                            Icons::LAYOUT_PANEL
                         } else {
-                            LapceIcons::LAYOUT_PANEL_OFF
+                            Icons::LAYOUT_PANEL_OFF
                         }
                     }
                 };
@@ -344,9 +344,9 @@ pub fn status(
                         if panel
                             .is_container_shown(&PanelContainerPosition::Right, true)
                         {
-                            LapceIcons::SIDEBAR_RIGHT
+                            Icons::SIDEBAR_RIGHT
                         } else {
-                            LapceIcons::SIDEBAR_RIGHT_OFF
+                            Icons::SIDEBAR_RIGHT_OFF
                         }
                     }
                 };

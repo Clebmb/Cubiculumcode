@@ -17,7 +17,7 @@ use lapce_rpc::proxy::ProxyStatus;
 use crate::{
     app::{clickable_icon, not_clickable_icon, tooltip_label, window_menu},
     command::{LapceCommand, WorkbenchCommand, WindowCommand},
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     listener::Listener,
     main_split::MainSplitData,
     update::ReleaseInfo,
@@ -44,7 +44,7 @@ fn left(
             };
             s.width(75.0).apply_if(should_hide, |s| s.hide())
         }),
-        container(svg(move || config.get().ui_svg(LapceIcons::LOGO)).style(
+        container(svg(move || config.get().ui_svg(Icons::LOGO)).style(
             move |s| {
                 let config = config.get();
                 s.size(16.0, 16.0)
@@ -53,7 +53,7 @@ fn left(
         ))
         .style(move |s| s.margin_horiz(10.0).apply_if(is_macos, |s| s.hide())),
         not_clickable_icon(
-            || LapceIcons::MENU,
+            || Icons::MENU,
             || false,
             || false,
             || "Menu",
@@ -67,7 +67,7 @@ fn left(
         }),
         tooltip_label(
             config,
-            container(svg(move || config.get().ui_svg(LapceIcons::REMOTE)).style(
+            container(svg(move || config.get().ui_svg(Icons::REMOTE)).style(
                 move |s| {
                     let config = config.get();
                     let size = (config.ui.icon_size() as f32 + 2.0).min(30.0);
@@ -174,7 +174,7 @@ fn middle(
 
     let jump_backward = move || {
         clickable_icon(
-            || LapceIcons::LOCATION_BACKWARD,
+            || Icons::LOCATION_BACKWARD,
             move || {
                 workbench_command.send(WorkbenchCommand::JumpLocationBackward);
             },
@@ -187,7 +187,7 @@ fn middle(
     };
     let jump_forward = move || {
         clickable_icon(
-            || LapceIcons::LOCATION_FORWARD,
+            || Icons::LOCATION_FORWARD,
             move || {
                 workbench_command.send(WorkbenchCommand::JumpLocationForward);
             },
@@ -201,7 +201,7 @@ fn middle(
 
     let open_folder = move || {
         not_clickable_icon(
-            || LapceIcons::PALETTE_MENU,
+            || Icons::PALETTE_MENU,
             || false,
             || false,
             || "Open Folder / Recent Workspace",
@@ -232,7 +232,7 @@ fn middle(
         }),
         container(
             stack((
-                svg(move || config.get().ui_svg(LapceIcons::SEARCH)).style(
+                svg(move || config.get().ui_svg(Icons::SEARCH)).style(
                     move |s| {
                         let config = config.get();
                         let icon_size = config.ui.icon_size() as f32;
@@ -276,7 +276,7 @@ fn middle(
         }),
         stack((
             clickable_icon(
-                || LapceIcons::START,
+                || Icons::START,
                 move || {
                     workbench_command.send(WorkbenchCommand::PaletteRunAndDebug)
                 },
@@ -326,7 +326,7 @@ fn right(
             .style(|s| s.height_pct(100.0).flex_basis(0.0).flex_grow(1.0f32)),
         stack((
             not_clickable_icon(
-                || LapceIcons::SETTINGS,
+                || Icons::SETTINGS,
                 || false,
                 || false,
                 || "Settings",
@@ -474,7 +474,7 @@ pub fn window_controls_view(
 ) -> impl View {
     stack((
         clickable_icon(
-            || LapceIcons::WINDOW_MINIMIZE,
+            || Icons::WINDOW_MINIMIZE,
             || {
                 floem::action::minimize_window();
             },
@@ -487,9 +487,9 @@ pub fn window_controls_view(
         clickable_icon(
             move || {
                 if window_maximized.get() {
-                    LapceIcons::WINDOW_RESTORE
+                    Icons::WINDOW_RESTORE
                 } else {
-                    LapceIcons::WINDOW_MAXIMIZE
+                    Icons::WINDOW_MAXIMIZE
                 }
             },
             move || {
@@ -504,7 +504,7 @@ pub fn window_controls_view(
         )
         .style(|s| s.margin_right(16.0)),
         clickable_icon(
-            || LapceIcons::WINDOW_CLOSE,
+            || Icons::WINDOW_CLOSE,
             move || {
                 window_command.send(WindowCommand::CloseWindow);
             },

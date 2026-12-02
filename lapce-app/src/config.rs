@@ -22,7 +22,7 @@ use self::{
     color_theme::{ColorThemeConfig, ThemeColor, ThemeColorPreference},
     core::CoreConfig,
     editor::{EditorConfig, SCALE_OR_SIZE_LIMIT, WrapStyle},
-    icon::LapceIcons,
+    icon::Icons,
     icon_theme::IconThemeConfig,
     svg::SvgStore,
     terminal::TerminalConfig,
@@ -639,7 +639,7 @@ impl LapceConfig {
             (svg, color)
         } else {
             (
-                self.ui_svg(LapceIcons::FILE),
+                self.ui_svg(Icons::FILE),
                 Some(self.color(LapceColor::LAPCE_ICON_ACTIVE)),
             )
         }
@@ -651,28 +651,28 @@ impl LapceConfig {
 
     pub fn symbol_svg(&self, kind: &SymbolKind) -> Option<String> {
         let kind_str = match *kind {
-            SymbolKind::ARRAY => LapceIcons::SYMBOL_KIND_ARRAY,
-            SymbolKind::BOOLEAN => LapceIcons::SYMBOL_KIND_BOOLEAN,
-            SymbolKind::CLASS => LapceIcons::SYMBOL_KIND_CLASS,
-            SymbolKind::CONSTANT => LapceIcons::SYMBOL_KIND_CONSTANT,
-            SymbolKind::ENUM_MEMBER => LapceIcons::SYMBOL_KIND_ENUM_MEMBER,
-            SymbolKind::ENUM => LapceIcons::SYMBOL_KIND_ENUM,
-            SymbolKind::EVENT => LapceIcons::SYMBOL_KIND_EVENT,
-            SymbolKind::FIELD => LapceIcons::SYMBOL_KIND_FIELD,
-            SymbolKind::FILE => LapceIcons::SYMBOL_KIND_FILE,
-            SymbolKind::INTERFACE => LapceIcons::SYMBOL_KIND_INTERFACE,
-            SymbolKind::KEY => LapceIcons::SYMBOL_KIND_KEY,
-            SymbolKind::FUNCTION => LapceIcons::SYMBOL_KIND_FUNCTION,
-            SymbolKind::METHOD => LapceIcons::SYMBOL_KIND_METHOD,
-            SymbolKind::OBJECT => LapceIcons::SYMBOL_KIND_OBJECT,
-            SymbolKind::NAMESPACE => LapceIcons::SYMBOL_KIND_NAMESPACE,
-            SymbolKind::NUMBER => LapceIcons::SYMBOL_KIND_NUMBER,
-            SymbolKind::OPERATOR => LapceIcons::SYMBOL_KIND_OPERATOR,
-            SymbolKind::TYPE_PARAMETER => LapceIcons::SYMBOL_KIND_TYPE_PARAMETER,
-            SymbolKind::PROPERTY => LapceIcons::SYMBOL_KIND_PROPERTY,
-            SymbolKind::STRING => LapceIcons::SYMBOL_KIND_STRING,
-            SymbolKind::STRUCT => LapceIcons::SYMBOL_KIND_STRUCT,
-            SymbolKind::VARIABLE => LapceIcons::SYMBOL_KIND_VARIABLE,
+            SymbolKind::ARRAY => Icons::SYMBOL_KIND_ARRAY,
+            SymbolKind::BOOLEAN => Icons::SYMBOL_KIND_BOOLEAN,
+            SymbolKind::CLASS => Icons::SYMBOL_KIND_CLASS,
+            SymbolKind::CONSTANT => Icons::SYMBOL_KIND_CONSTANT,
+            SymbolKind::ENUM_MEMBER => Icons::SYMBOL_KIND_ENUM_MEMBER,
+            SymbolKind::ENUM => Icons::SYMBOL_KIND_ENUM,
+            SymbolKind::EVENT => Icons::SYMBOL_KIND_EVENT,
+            SymbolKind::FIELD => Icons::SYMBOL_KIND_FIELD,
+            SymbolKind::FILE => Icons::SYMBOL_KIND_FILE,
+            SymbolKind::INTERFACE => Icons::SYMBOL_KIND_INTERFACE,
+            SymbolKind::KEY => Icons::SYMBOL_KIND_KEY,
+            SymbolKind::FUNCTION => Icons::SYMBOL_KIND_FUNCTION,
+            SymbolKind::METHOD => Icons::SYMBOL_KIND_METHOD,
+            SymbolKind::OBJECT => Icons::SYMBOL_KIND_OBJECT,
+            SymbolKind::NAMESPACE => Icons::SYMBOL_KIND_NAMESPACE,
+            SymbolKind::NUMBER => Icons::SYMBOL_KIND_NUMBER,
+            SymbolKind::OPERATOR => Icons::SYMBOL_KIND_OPERATOR,
+            SymbolKind::TYPE_PARAMETER => Icons::SYMBOL_KIND_TYPE_PARAMETER,
+            SymbolKind::PROPERTY => Icons::SYMBOL_KIND_PROPERTY,
+            SymbolKind::STRING => Icons::SYMBOL_KIND_STRING,
+            SymbolKind::STRUCT => Icons::SYMBOL_KIND_STRUCT,
+            SymbolKind::VARIABLE => Icons::SYMBOL_KIND_VARIABLE,
             _ => return None,
         };
 

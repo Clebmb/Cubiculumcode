@@ -74,7 +74,7 @@ use crate::{
         WindowCommand,
     },
     config::{
-        LapceConfig, color::LapceColor, icon::LapceIcons, ui::TabSeparatorHeight,
+        LapceConfig, color::LapceColor, icon::Icons, ui::TabSeparatorHeight,
         watcher::ConfigWatcher,
     },
     db::CubiculumDb,
@@ -843,9 +843,9 @@ fn editor_tab_header(
             let tab_close_button = clickable_icon(
                 move || {
                     if hovered.get() || info.with(|info| info.is_pristine) {
-                        LapceIcons::CLOSE
+                        Icons::CLOSE
                     } else {
-                        LapceIcons::UNSAVED
+                        Icons::UNSAVED
                     }
                 },
                 move || {
@@ -1136,7 +1136,7 @@ fn editor_tab_header(
                 }),
                 stack((
                     clickable_icon(
-                        || LapceIcons::TAB_PREVIOUS,
+                        || Icons::TAB_PREVIOUS,
                         move || {
                             workbench_command
                                 .send(WorkbenchCommand::PreviousEditorTab);
@@ -1148,7 +1148,7 @@ fn editor_tab_header(
                     )
                     .style(|s| s.margin_horiz(6.0).margin_vert(7.0)),
                     clickable_icon(
-                        || LapceIcons::TAB_NEXT,
+                        || Icons::TAB_NEXT,
                         move || {
                             workbench_command
                                 .send(WorkbenchCommand::NextEditorTab);
@@ -1233,7 +1233,7 @@ fn editor_tab_header(
                 }),
                 stack((
                     clickable_icon(
-                        || LapceIcons::ADD,
+                        || Icons::ADD,
                         move || {
                             // A dock's `+` opens a terminal here (roadmap invariant 3).
                             internal_command.send(InternalCommand::NewTerminal {
@@ -1250,7 +1250,7 @@ fn editor_tab_header(
                     )
                     .style(|s| s.margin_left(6.0)),
                     clickable_icon(
-                        || LapceIcons::SPLIT_HORIZONTAL,
+                        || Icons::SPLIT_HORIZONTAL,
                         move || {
                             let editor_tab_id =
                                 editor_tab.with_untracked(|t| t.editor_tab_id);
@@ -1266,7 +1266,7 @@ fn editor_tab_header(
                     )
                     .style(|s| s.margin_left(6.0)),
                     clickable_icon(
-                        || LapceIcons::CLOSE,
+                        || Icons::CLOSE,
                         move || {
                             let editor_tab_id =
                                 editor_tab.with_untracked(|t| t.editor_tab_id);
@@ -2620,7 +2620,7 @@ fn bottom_strip(window_tab_data: Rc<WindowTabData>) -> impl View {
         stack((
             empty().style(|s| s.flex_grow(1.0f32)),
             clickable_icon(
-                || LapceIcons::TERMINAL,
+                || Icons::TERMINAL,
                 move || open.toggle_container_visual(&PanelContainerPosition::Bottom),
                 || false,
                 || false,
@@ -3023,7 +3023,7 @@ fn palette_item(
                         let config = config.get();
                         config
                             .symbol_svg(&kind)
-                            .unwrap_or_else(|| config.ui_svg(LapceIcons::FILE))
+                            .unwrap_or_else(|| config.ui_svg(Icons::FILE))
                     })
                     .style(move |s| {
                         let config = config.get();
@@ -3101,7 +3101,7 @@ fn palette_item(
                         let config = config.get();
                         config
                             .symbol_svg(&kind)
-                            .unwrap_or_else(|| config.ui_svg(LapceIcons::FILE))
+                            .unwrap_or_else(|| config.ui_svg(Icons::FILE))
                     })
                     .style(move |s| {
                         let config = config.get();
@@ -3168,8 +3168,8 @@ fn palette_item(
                     svg(move || {
                         let config = config.get();
                         match mode {
-                            RunDebugMode::Run => config.ui_svg(LapceIcons::START),
-                            RunDebugMode::Debug => config.ui_svg(LapceIcons::DEBUG),
+                            RunDebugMode::Run => config.ui_svg(Icons::START),
+                            RunDebugMode::Debug => config.ui_svg(Icons::DEBUG),
                         }
                     })
                     .style(move |s| {
@@ -3274,9 +3274,9 @@ fn palette_item(
 
             let (svg_path, svg_color) = (
                 config.get().ui_svg(if *is_dir {
-                    LapceIcons::DIRECTORY_CLOSED
+                    Icons::DIRECTORY_CLOSED
                 } else {
-                    LapceIcons::FILE
+                    Icons::FILE
                 }),
                 Some(config.get().color(LapceColor::LAPCE_ICON_ACTIVE)),
             );
@@ -3306,7 +3306,7 @@ fn palette_item(
             let indices = item.indices;
 
             let (svg_path, svg_color) = (
-                config.get().ui_svg(LapceIcons::ADD),
+                config.get().ui_svg(Icons::ADD),
                 Some(config.get().color(LapceColor::LAPCE_ICON_ACTIVE)),
             );
 
@@ -3598,9 +3598,9 @@ fn window_message_view(
             stack((
                 svg(move || {
                     if let MessageType::ERROR = message.typ {
-                        config.get().ui_svg(LapceIcons::ERROR)
+                        config.get().ui_svg(Icons::ERROR)
                     } else {
-                        config.get().ui_svg(LapceIcons::WARNING)
+                        config.get().ui_svg(Icons::WARNING)
                     }
                 })
                 .style(move |s| {
@@ -3632,7 +3632,7 @@ fn window_message_view(
                         .flex_grow(1.0f32)
                 }),
                 clickable_icon(
-                    || LapceIcons::CLOSE,
+                    || Icons::CLOSE,
                     move || {
                         messages.update(|messages| {
                             messages.remove(i);
@@ -4187,7 +4187,7 @@ fn workspace_tab_header(window_data: WindowData) -> impl View {
                         {
                             let window_data = local_window_data.clone();
                             clickable_icon(
-                                || LapceIcons::WINDOW_CLOSE,
+                                || Icons::WINDOW_CLOSE,
                                 move || {
                                     window_data.run_window_command(
                                         WindowCommand::CloseWorkspaceTab {
@@ -4346,7 +4346,7 @@ fn workspace_tab_header(window_data: WindowData) -> impl View {
         )
         .style(|s| s.height_full()),
         container(clickable_icon(
-            || LapceIcons::ADD,
+            || Icons::ADD,
             move || {
                 window_data.run_window_command(WindowCommand::NewWorkspaceTab {
                     workspace: LapceWorkspace::default(),

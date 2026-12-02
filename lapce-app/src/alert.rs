@@ -13,7 +13,7 @@ use floem::{
 };
 
 use crate::{
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     window_tab::CommonData,
 };
 
@@ -63,7 +63,7 @@ pub fn alert_box(alert_data: AlertBoxData) -> impl View {
     container({
         container({
             stack((
-                svg(move || config.get().ui_svg(LapceIcons::WARNING)).style(
+                svg(move || config.get().ui_svg(Icons::WARNING)).style(
                     move |s| {
                         s.size(50.0, 50.0)
                             .color(config.get().color(LapceColor::LAPCE_WARN))

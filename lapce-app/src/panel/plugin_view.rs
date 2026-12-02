@@ -25,7 +25,7 @@ use super::{
 use crate::{
     app::not_clickable_icon,
     command::InternalCommand,
-    config::{color::LapceColor, icon::LapceIcons},
+    config::{color::LapceColor, icon::Icons},
     plugin::{AvailableVoltData, InstalledVoltData, PluginData, VoltIcon},
     text_input::TextInputBuilder,
     window_tab::{Focus, WindowTabData},
@@ -159,7 +159,7 @@ fn installed_view(plugin: PluginData) -> impl View {
                             .min_width(0.0)
                     }),
                     not_clickable_icon(
-                        || LapceIcons::SETTINGS,
+                        || Icons::SETTINGS,
                         || false,
                         || false,
                         || "Options",

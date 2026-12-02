@@ -23,7 +23,7 @@ use super::{data::PanelSection, position::PanelPosition, view::PanelBuilder};
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     debug::{DapVariable, RunDebugMode, StackTraceData},
     editor::location::{EditorLocation, EditorPosition},
     listener::Listener,
@@ -87,7 +87,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_RESTART,
+                    || Icons::DEBUG_RESTART,
                     move || {
                         terminal.restart_run_debug(term_id);
                     },
@@ -101,7 +101,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_STOP,
+                    || Icons::DEBUG_STOP,
                     move || {
                         terminal.stop_run_debug(term_id);
                     },
@@ -115,7 +115,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::CLOSE,
+                    || Icons::CLOSE,
                     move || {
                         terminal.close_terminal(&term_id);
                     },
@@ -131,7 +131,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_CONTINUE,
+                    || Icons::DEBUG_CONTINUE,
                     move || {
                         terminal.dap_continue(term_id);
                     },
@@ -145,7 +145,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_PAUSE,
+                    || Icons::DEBUG_PAUSE,
                     move || {
                         terminal.dap_pause(term_id);
                     },
@@ -159,7 +159,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_STEP_OVER,
+                    || Icons::DEBUG_STEP_OVER,
                     move || {
                         terminal.dap_step_over(term_id);
                     },
@@ -173,7 +173,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_STEP_INTO,
+                    || Icons::DEBUG_STEP_INTO,
                     move || {
                         terminal.dap_step_into(term_id);
                     },
@@ -187,7 +187,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_STEP_OUT,
+                    || Icons::DEBUG_STEP_OUT,
                     move || {
                         terminal.dap_step_out(term_id);
                     },
@@ -201,7 +201,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_RESTART,
+                    || Icons::DEBUG_RESTART,
                     move || {
                         terminal.restart_run_debug(term_id);
                     },
@@ -215,7 +215,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::DEBUG_STOP,
+                    || Icons::DEBUG_STOP,
                     move || {
                         terminal.stop_run_debug(term_id);
                     },
@@ -229,7 +229,7 @@ fn debug_process_icons(
             {
                 let terminal = terminal.clone();
                 clickable_icon(
-                    || LapceIcons::CLOSE,
+                    || Icons::CLOSE,
                     move || {
                         terminal.close_terminal(&term_id);
                     },
@@ -263,11 +263,11 @@ fn debug_processes(
                 stack((
                     {
                         let svg_str = match (&p.mode, p.stopped) {
-                            (RunDebugMode::Run, false) => LapceIcons::START,
-                            (RunDebugMode::Run, true) => LapceIcons::RUN_ERRORS,
-                            (RunDebugMode::Debug, false) => LapceIcons::DEBUG,
+                            (RunDebugMode::Run, false) => Icons::START,
+                            (RunDebugMode::Run, true) => Icons::RUN_ERRORS,
+                            (RunDebugMode::Debug, false) => Icons::DEBUG,
                             (RunDebugMode::Debug, true) => {
-                                LapceIcons::DEBUG_DISCONNECT
+                                Icons::DEBUG_DISCONNECT
                             }
                         };
                         svg(move || config.get().ui_svg(svg_str)).style(move |s| {
@@ -377,8 +377,8 @@ fn variables_view(window_tab_data: Rc<WindowTabData>) -> impl View {
                         svg(move || {
                             let config = config.get();
                             let svg_str = match node.expanded {
-                                true => LapceIcons::ITEM_OPENED,
-                                false => LapceIcons::ITEM_CLOSED,
+                                true => Icons::ITEM_OPENED,
+                                false => Icons::ITEM_CLOSED,
                             };
                             config.ui_svg(svg_str)
                         })
@@ -669,7 +669,7 @@ fn breakpoints_view(window_tab_data: Rc<WindowTabData>) -> impl View {
 
                     stack((
                         clickable_icon(
-                            move || LapceIcons::CLOSE,
+                            move || Icons::CLOSE,
                             move || {
                                 breakpoints.update(|breakpoints| {
                                     if let Some(breakpoints) =

@@ -13,7 +13,7 @@ use super::{kind::PanelKind, position::PanelPosition};
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     editor::location::{EditorLocation, EditorPosition},
     focus_text::focus_text,
     global_search::{GlobalSearchData, SearchMatchData},
@@ -47,7 +47,7 @@ pub fn global_search_panel(
                     .build_editor(editor.clone())
                     .style(|s| s.width_pct(100.0)),
                 clickable_icon(
-                    || LapceIcons::SEARCH_CASE_SENSITIVE,
+                    || Icons::SEARCH_CASE_SENSITIVE,
                     move || {
                         let new = match case_matching.get_untracked() {
                             CaseMatching::Exact => CaseMatching::CaseInsensitive,
@@ -62,7 +62,7 @@ pub fn global_search_panel(
                 )
                 .style(|s| s.padding_vert(4.0)),
                 clickable_icon(
-                    || LapceIcons::SEARCH_WHOLE_WORD,
+                    || Icons::SEARCH_WHOLE_WORD,
                     move || {
                         whole_word.update(|whole_word| {
                             *whole_word = !*whole_word;
@@ -75,7 +75,7 @@ pub fn global_search_panel(
                 )
                 .style(|s| s.padding_left(6.0)),
                 clickable_icon(
-                    || LapceIcons::SEARCH_REGEX,
+                    || Icons::SEARCH_REGEX,
                     move || {
                         is_regex.update(|is_regex| {
                             *is_regex = !*is_regex;
@@ -149,9 +149,9 @@ fn search_result(
                         stack((
                             svg(move || {
                                 config.get().ui_svg(if expanded.get() {
-                                    LapceIcons::ITEM_OPENED
+                                    Icons::ITEM_OPENED
                                 } else {
-                                    LapceIcons::ITEM_CLOSED
+                                    Icons::ITEM_CLOSED
                                 })
                             })
                             .style(move |s| {

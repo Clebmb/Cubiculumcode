@@ -15,7 +15,7 @@ use lsp_types::{DiagnosticRelatedInformation, DiagnosticSeverity};
 use super::{data::PanelSection, position::PanelPosition, view::PanelBuilder};
 use crate::{
     command::InternalCommand,
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     doc::{DiagnosticData, EditorDiagnostic},
     editor::location::{EditorLocation, EditorPosition},
     listener::Listener,
@@ -137,8 +137,8 @@ fn file_view(
     let style_path = path.clone();
 
     let icon = match severity {
-        DiagnosticSeverity::ERROR => LapceIcons::ERROR,
-        _ => LapceIcons::WARNING,
+        DiagnosticSeverity::ERROR => Icons::ERROR,
+        _ => Icons::WARNING,
     };
     let icon_color = move || {
         let config = config.get();
@@ -197,9 +197,9 @@ fn file_view(
             stack((
                 svg(move || {
                     config.get().ui_svg(if collapsed.get() {
-                        LapceIcons::ITEM_CLOSED
+                        Icons::ITEM_CLOSED
                     } else {
-                        LapceIcons::ITEM_OPENED
+                        Icons::ITEM_OPENED
                     })
                 })
                 .style(move |s| {
@@ -375,7 +375,7 @@ fn related_view(
         )
         .style(|s| s.width_pct(100.0).min_width(0.0).flex_col()),
         stack((
-            svg(move || config.get().ui_svg(LapceIcons::LINK)).style(move |s| {
+            svg(move || config.get().ui_svg(Icons::LINK)).style(move |s| {
                 let config = config.get();
                 let size = config.ui.icon_size() as f32;
                 s.size(size, size)

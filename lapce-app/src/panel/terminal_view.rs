@@ -23,7 +23,7 @@ use super::kind::PanelKind;
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
-    config::{color::LapceColor, icon::LapceIcons},
+    config::{color::LapceColor, icon::Icons},
     debug::RunDebugMode,
     id::TerminalTabId,
     listener::Listener,
@@ -548,17 +548,17 @@ fn terminal_tab_header(
                             run_debug.as_ref().map(|r| (r.mode, r.stopped))
                         }) {
                             let svg = match (mode, stopped) {
-                                (RunDebugMode::Run, false) => LapceIcons::START,
-                                (RunDebugMode::Run, true) => LapceIcons::RUN_ERRORS,
-                                (RunDebugMode::Debug, false) => LapceIcons::DEBUG,
+                                (RunDebugMode::Run, false) => Icons::START,
+                                (RunDebugMode::Run, true) => Icons::RUN_ERRORS,
+                                (RunDebugMode::Debug, false) => Icons::DEBUG,
                                 (RunDebugMode::Debug, true) => {
-                                    LapceIcons::DEBUG_DISCONNECT
+                                    Icons::DEBUG_DISCONNECT
                                 }
                             };
                             return svg;
                         }
                     }
-                    LapceIcons::TERMINAL
+                    Icons::TERMINAL
                 };
                 stack((
                     container({
@@ -608,7 +608,7 @@ fn terminal_tab_header(
                                     .selectable(false)
                             }),
                             clickable_icon(
-                                || LapceIcons::CLOSE,
+                                || Icons::CLOSE,
                                 move || {
                                     panel_close
                                         .close_terminal_tab(Some(terminal_tab_id));
@@ -749,7 +749,7 @@ fn terminal_tab_header(
             s.size(size.width, size.height).pointer_events_none()
         }),
         container(clickable_icon(
-            || LapceIcons::ADD,
+            || Icons::ADD,
             move || {
                 // Roadmap invariant 3: a dock's `+` opens a terminal in the workspace it
                 // sits in. This used to create a whole new workspace, which swapped the

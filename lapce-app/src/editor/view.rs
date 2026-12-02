@@ -57,7 +57,7 @@ use super::{DocSignal, EditorData, gutter::editor_gutter_view};
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
-    config::{LapceConfig, color::LapceColor, editor::WrapStyle, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, editor::WrapStyle, icon::Icons},
     debug::{DapData, LapceBreakpoint},
     doc::DocContent,
     editor::gutter::FoldingDisplayItem,
@@ -1437,7 +1437,7 @@ fn editor_gutter_breakpoint_view(
     let hovered = create_rw_signal(false);
     let config = common.config;
     container(
-        svg(move || config.get().ui_svg(LapceIcons::DEBUG_BREAKPOINT)).style(
+        svg(move || config.get().ui_svg(Icons::DEBUG_BREAKPOINT)).style(
             move |s| {
                 let config = config.get();
                 let size = config.ui.icon_size() as f32 + 2.0;
@@ -1598,7 +1598,7 @@ fn editor_gutter_breakpoints(
                     let active = breakpoint.active;
                     container(
                         svg(move || {
-                            config.get().ui_svg(LapceIcons::DEBUG_BREAKPOINT)
+                            config.get().ui_svg(Icons::DEBUG_BREAKPOINT)
                         })
                         .style(move |s| {
                             let config = config.get();
@@ -1647,7 +1647,7 @@ fn editor_gutter_code_lens_view(
     icon_padding: f32,
 ) -> impl View {
     let config = window_tab_data.common.config;
-    let view = container(svg(move || config.get().ui_svg(LapceIcons::START)).style(
+    let view = container(svg(move || config.get().ui_svg(Icons::START)).style(
         move |s| {
             let config = config.get();
             let size = config.ui.icon_size() as f32;
@@ -1701,9 +1701,9 @@ fn editor_gutter_folding_view(
     let view = container(
         svg(move || {
             let icon_str = match folding_display_item {
-                FoldingDisplayItem::UnfoldStart(_) => LapceIcons::FOLD_DOWN,
-                FoldingDisplayItem::Folded(_) => LapceIcons::FOLD,
-                FoldingDisplayItem::UnfoldEnd(_) => LapceIcons::FOLD_UP,
+                FoldingDisplayItem::UnfoldStart(_) => Icons::FOLD_DOWN,
+                FoldingDisplayItem::Folded(_) => Icons::FOLD,
+                FoldingDisplayItem::UnfoldEnd(_) => Icons::FOLD_UP,
             };
             config.get().ui_svg(icon_str)
         })
@@ -1869,7 +1869,7 @@ fn editor_gutter_code_actions(
 
     container(
         container(
-            svg(move || config.get().ui_svg(LapceIcons::LIGHTBULB)).style(
+            svg(move || config.get().ui_svg(Icons::LIGHTBULB)).style(
                 move |s| {
                     let config = config.get();
                     let size = config.ui.icon_size() as f32;
@@ -2036,7 +2036,7 @@ fn editor_breadcrumbs(
                                 svg(move || {
                                     config
                                         .get()
-                                        .ui_svg(LapceIcons::BREADCRUMB_SEPARATOR)
+                                        .ui_svg(Icons::BREADCRUMB_SEPARATOR)
                                 })
                                 .style(move |s| {
                                     let config = config.get();
@@ -2279,7 +2279,7 @@ fn search_editor_view(
             })
             .style(|s| s.width_pct(100.0)),
         clickable_icon(
-            || LapceIcons::SEARCH_CASE_SENSITIVE,
+            || Icons::SEARCH_CASE_SENSITIVE,
             move || {
                 let new = match case_matching.get_untracked() {
                     CaseMatching::Exact => CaseMatching::CaseInsensitive,
@@ -2294,7 +2294,7 @@ fn search_editor_view(
         )
         .style(|s| s.padding_vert(4.0)),
         clickable_icon(
-            || LapceIcons::SEARCH_WHOLE_WORD,
+            || Icons::SEARCH_WHOLE_WORD,
             move || {
                 whole_word.update(|whole_word| {
                     *whole_word = !*whole_word;
@@ -2307,7 +2307,7 @@ fn search_editor_view(
         )
         .style(|s| s.padding_left(6.0)),
         clickable_icon(
-            || LapceIcons::SEARCH_REGEX,
+            || Icons::SEARCH_REGEX,
             move || {
                 is_regex.update(|is_regex| {
                     *is_regex = !*is_regex;
@@ -2413,9 +2413,9 @@ fn find_view(
                 clickable_icon(
                     move || {
                         if replace_active.get() {
-                            LapceIcons::ITEM_OPENED
+                            Icons::ITEM_OPENED
                         } else {
-                            LapceIcons::ITEM_CLOSED
+                            Icons::ITEM_CLOSED
                         }
                     },
                     move || {
@@ -2443,7 +2443,7 @@ fn find_view(
                 })
                 .style(|s| s.margin_left(6.0).min_width(70.0)),
                 clickable_icon(
-                    || LapceIcons::SEARCH_BACKWARD,
+                    || Icons::SEARCH_BACKWARD,
                     move || {
                         editor.get_untracked().search_backward(Modifiers::empty());
                     },
@@ -2454,7 +2454,7 @@ fn find_view(
                 )
                 .style(|s| s.padding_left(6.0)),
                 clickable_icon(
-                    || LapceIcons::SEARCH_FORWARD,
+                    || Icons::SEARCH_FORWARD,
                     move || {
                         editor.get_untracked().search_forward(Modifiers::empty());
                     },
@@ -2465,7 +2465,7 @@ fn find_view(
                 )
                 .style(|s| s.padding_left(6.0)),
                 clickable_icon(
-                    || LapceIcons::CLOSE,
+                    || Icons::CLOSE,
                     move || {
                         editor.get_untracked().clear_search();
                     },
@@ -2491,7 +2491,7 @@ fn find_view(
                     find_focus,
                 ),
                 clickable_icon(
-                    || LapceIcons::SEARCH_REPLACE,
+                    || Icons::SEARCH_REPLACE,
                     move || {
                         let text = replace_doc
                             .get_untracked()
@@ -2506,7 +2506,7 @@ fn find_view(
                 )
                 .style(|s| s.padding_left(6.0)),
                 clickable_icon(
-                    || LapceIcons::SEARCH_REPLACE_ALL,
+                    || Icons::SEARCH_REPLACE_ALL,
                     move || {
                         let text = replace_doc
                             .get_untracked()

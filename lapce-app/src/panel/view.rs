@@ -29,7 +29,7 @@ use super::{
 };
 use crate::{
     app::{clickable_icon_base, tooltip_label},
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     file_explorer::view::file_explorer_panel,
     panel::{
         call_hierarchy_view::show_hierarchy_panel, document_symbol::symbol_panel,
@@ -50,9 +50,9 @@ pub fn foldable_panel_section(
             clickable_icon_base(
                 move || {
                     if open.get() {
-                        LapceIcons::PANEL_FOLD_DOWN
+                        Icons::PANEL_FOLD_DOWN
                     } else {
-                        LapceIcons::PANEL_FOLD_UP
+                        Icons::PANEL_FOLD_UP
                     }
                 },
                 None::<Box<dyn Fn()>>,

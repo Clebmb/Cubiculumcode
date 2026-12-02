@@ -26,7 +26,7 @@ use super::{data::FileExplorerData, node::FileNodeVirtualList};
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     editor_tab::{EditorTabChild, EditorTabData},
     panel::{
         data::PanelSection, kind::PanelKind, position::PanelPosition,
@@ -347,8 +347,8 @@ fn file_explorer_view(
                     svg(move || {
                         let config = config.get();
                         let svg_str = match open {
-                            true => LapceIcons::ITEM_OPENED,
-                            false => LapceIcons::ITEM_CLOSED,
+                            true => Icons::ITEM_OPENED,
+                            false => Icons::ITEM_CLOSED,
                         };
                         config.ui_svg(svg_str)
                     })
@@ -374,14 +374,14 @@ fn file_explorer_view(
                             let config = config.get();
                             if is_dir {
                                 let svg_str = match open {
-                                    true => LapceIcons::DIRECTORY_OPENED,
-                                    false => LapceIcons::DIRECTORY_CLOSED,
+                                    true => Icons::DIRECTORY_OPENED,
+                                    false => Icons::DIRECTORY_CLOSED,
                                 };
                                 config.ui_svg(svg_str)
                             } else if let Some(path) = kind.path() {
                                 config.file_svg(path).0
                             } else {
-                                config.ui_svg(LapceIcons::FILE)
+                                config.ui_svg(Icons::FILE)
                             }
                         })
                         .style(move |s| {
@@ -528,9 +528,9 @@ fn open_editors_view(window_tab_data: Rc<WindowTabData>) -> impl View {
             clickable_icon(
                 move || {
                     if hovered.get() || info.with(|info| info.is_pristine) {
-                        LapceIcons::CLOSE
+                        Icons::CLOSE
                     } else {
-                        LapceIcons::UNSAVED
+                        Icons::UNSAVED
                     }
                 },
                 move || {

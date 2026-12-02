@@ -19,7 +19,7 @@ use lapce_rpc::plugin::VoltID;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{LapceConfig, color::LapceColor, icon::LapceIcons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     doc::{Doc, DocContent},
     editor::{
         EditorData, EditorInfo,
@@ -244,7 +244,7 @@ impl EditorTabChild {
                         )
                     }
                     None => (
-                        config.ui_svg(LapceIcons::FILE),
+                        config.ui_svg(Icons::FILE),
                         Some(config.color(LapceColor::LAPCE_ICON_ACTIVE)),
                         "local".to_string(),
                         create_rw_signal(true),
@@ -326,7 +326,7 @@ impl EditorTabChild {
                         )
                     }
                     [None, None] => (
-                        config.ui_svg(LapceIcons::FILE),
+                        config.ui_svg(Icons::FILE),
                         Some(config.color(LapceColor::LAPCE_ICON_ACTIVE)),
                         "local".to_string(),
                         true,
@@ -344,7 +344,7 @@ impl EditorTabChild {
             EditorTabChild::Settings(_) => create_memo(move |_| {
                 let config = config.get();
                 EditorTabChildViewInfo {
-                    icon: config.ui_svg(LapceIcons::SETTINGS),
+                    icon: config.ui_svg(Icons::SETTINGS),
                     color: Some(config.color(LapceColor::LAPCE_ICON_ACTIVE)),
                     name: "Settings".to_string(),
                     path: None,
@@ -355,7 +355,7 @@ impl EditorTabChild {
             EditorTabChild::ThemeColorSettings(_) => create_memo(move |_| {
                 let config = config.get();
                 EditorTabChildViewInfo {
-                    icon: config.ui_svg(LapceIcons::SYMBOL_COLOR),
+                    icon: config.ui_svg(Icons::SYMBOL_COLOR),
                     color: Some(config.color(LapceColor::LAPCE_ICON_ACTIVE)),
                     name: "Theme Colors".to_string(),
                     path: None,
@@ -366,7 +366,7 @@ impl EditorTabChild {
             EditorTabChild::Keymap(_) => create_memo(move |_| {
                 let config = config.get();
                 EditorTabChildViewInfo {
-                    icon: config.ui_svg(LapceIcons::KEYBOARD),
+                    icon: config.ui_svg(Icons::KEYBOARD),
                     color: Some(config.color(LapceColor::LAPCE_ICON_ACTIVE)),
                     name: "Keyboard Shortcuts".to_string(),
                     path: None,
@@ -390,7 +390,7 @@ impl EditorTabChild {
                     })
                     .unwrap_or_else(|| id.name.clone());
                 EditorTabChildViewInfo {
-                    icon: config.ui_svg(LapceIcons::EXTENSIONS),
+                    icon: config.ui_svg(Icons::EXTENSIONS),
                     color: Some(config.color(LapceColor::LAPCE_ICON_ACTIVE)),
                     name: display_name,
                     path: None,

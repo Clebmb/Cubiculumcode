@@ -30,7 +30,7 @@ use crate::{
     command::CommandExecuted,
     config::{
         DropdownInfo, LapceConfig, color::LapceColor, core::CoreConfig,
-        editor::EditorConfig, icon::LapceIcons, terminal::TerminalConfig,
+        editor::EditorConfig, icon::Icons, terminal::TerminalConfig,
         ui::UIConfig,
     },
     keypress::KeyPressFocus,
@@ -1243,9 +1243,9 @@ fn dropdown_view(
         container(
             svg(move || {
                 if expanded.get() {
-                    config.get().ui_svg(LapceIcons::CLOSE)
+                    config.get().ui_svg(Icons::CLOSE)
                 } else {
-                    config.get().ui_svg(LapceIcons::DROPDOWN_ARROW)
+                    config.get().ui_svg(Icons::DROPDOWN_ARROW)
                 }
             })
             .style(move |s| {

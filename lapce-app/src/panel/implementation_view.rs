@@ -17,7 +17,7 @@ use lsp_types::{Location, SymbolKind, request::GotoImplementationResponse};
 use super::position::PanelPosition;
 use crate::{
     command::InternalCommand,
-    config::{color::LapceColor, icon::LapceIcons},
+    config::{color::LapceColor, icon::Icons},
     editor::location::EditorLocation,
     window_tab::WindowTabData,
 };
@@ -49,8 +49,8 @@ pub fn common_reference_panel(
                             svg(move || {
                                 let config = config.get();
                                 let svg_str = match open.get() {
-                                    true => LapceIcons::ITEM_OPENED,
-                                    false => LapceIcons::ITEM_CLOSED,
+                                    true => Icons::ITEM_OPENED,
+                                    false => Icons::ITEM_CLOSED,
                                 };
                                 config.ui_svg(svg_str)
                             })
@@ -74,7 +74,7 @@ pub fn common_reference_panel(
                             let config = config.get();
                             config
                                 .symbol_svg(&SymbolKind::FILE)
-                                .unwrap_or_else(|| config.ui_svg(LapceIcons::FILE))
+                                .unwrap_or_else(|| config.ui_svg(Icons::FILE))
                         })
                         .style(move |s| {
                             let config = config.get();

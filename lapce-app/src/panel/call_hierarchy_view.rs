@@ -14,7 +14,7 @@ use lsp_types::{CallHierarchyItem, Range};
 use super::position::PanelPosition;
 use crate::{
     command::InternalCommand,
-    config::{color::LapceColor, icon::LapceIcons},
+    config::{color::LapceColor, icon::Icons},
     editor::location::EditorLocation,
     window_tab::{CommonData, WindowTabData},
 };
@@ -143,8 +143,8 @@ pub fn show_hierarchy_panel(
                         svg(move || {
                             let config = config.get();
                             let svg_str = match open.get() {
-                                true => LapceIcons::ITEM_OPENED,
-                                false => LapceIcons::ITEM_CLOSED,
+                                true => Icons::ITEM_OPENED,
+                                false => Icons::ITEM_CLOSED,
                             };
                             config.ui_svg(svg_str)
                         })
@@ -175,7 +175,7 @@ pub fn show_hierarchy_panel(
                         let config = config.get();
                         config
                             .symbol_svg(&kind)
-                            .unwrap_or_else(|| config.ui_svg(LapceIcons::FILE))
+                            .unwrap_or_else(|| config.ui_svg(Icons::FILE))
                     }).style(move |s| {
                             let config = config.get();
                             let size = config.ui.icon_size() as f32;

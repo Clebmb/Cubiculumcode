@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use strum_macros::EnumIter;
 
 use super::{data::PanelOrder, position::PanelPosition};
-use crate::config::icon::LapceIcons;
+use crate::config::icon::Icons;
 
 #[derive(
     Clone, Copy, PartialEq, Serialize, Deserialize, Hash, Eq, Debug, EnumIter,
@@ -25,18 +25,18 @@ pub enum PanelKind {
 impl PanelKind {
     pub fn svg_name(&self) -> &'static str {
         match &self {
-            PanelKind::Projects => LapceIcons::PROJECTS,
-            PanelKind::Terminal => LapceIcons::TERMINAL,
-            PanelKind::FileExplorer => LapceIcons::FILE_EXPLORER,
-            PanelKind::SourceControl => LapceIcons::SCM,
-            PanelKind::Plugin => LapceIcons::EXTENSIONS,
-            PanelKind::Search => LapceIcons::SEARCH,
-            PanelKind::Problem => LapceIcons::PROBLEM,
-            PanelKind::Debug => LapceIcons::DEBUG,
-            PanelKind::CallHierarchy => LapceIcons::TYPE_HIERARCHY,
-            PanelKind::DocumentSymbol => LapceIcons::DOCUMENT_SYMBOL,
-            PanelKind::References => LapceIcons::REFERENCES,
-            PanelKind::Implementation => LapceIcons::IMPLEMENTATION,
+            PanelKind::Projects => Icons::PROJECTS,
+            PanelKind::Terminal => Icons::TERMINAL,
+            PanelKind::FileExplorer => Icons::FILE_EXPLORER,
+            PanelKind::SourceControl => Icons::SCM,
+            PanelKind::Plugin => Icons::EXTENSIONS,
+            PanelKind::Search => Icons::SEARCH,
+            PanelKind::Problem => Icons::PROBLEM,
+            PanelKind::Debug => Icons::DEBUG,
+            PanelKind::CallHierarchy => Icons::TYPE_HIERARCHY,
+            PanelKind::DocumentSymbol => Icons::DOCUMENT_SYMBOL,
+            PanelKind::References => Icons::REFERENCES,
+            PanelKind::Implementation => Icons::IMPLEMENTATION,
         }
     }
 

@@ -1,6 +1,6 @@
-pub struct LapceIcons {}
+pub struct Icons {}
 
-impl LapceIcons {
+impl Icons {
     pub const WINDOW_CLOSE: &'static str = "window.close";
     pub const WINDOW_RESTORE: &'static str = "window.restore";
     pub const WINDOW_MAXIMIZE: &'static str = "window.maximize";

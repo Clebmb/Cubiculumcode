@@ -24,7 +24,7 @@ use super::{
 };
 use crate::{
     command::{CommandKind, InternalCommand, LapceCommand, WorkbenchCommand},
-    config::{color::LapceColor, icon::LapceIcons},
+    config::{color::LapceColor, icon::Icons},
     editor::view::editor_view,
     settings::checkbox,
     source_control::SourceControlData,
@@ -275,10 +275,10 @@ fn file_diffs_view(source_control: SourceControlData) -> impl View {
             container({
                 svg(move || {
                     let svg = match &diff {
-                        FileDiff::Modified(_) => LapceIcons::SCM_DIFF_MODIFIED,
-                        FileDiff::Added(_) => LapceIcons::SCM_DIFF_ADDED,
-                        FileDiff::Deleted(_) => LapceIcons::SCM_DIFF_REMOVED,
-                        FileDiff::Renamed(_, _) => LapceIcons::SCM_DIFF_RENAMED,
+                        FileDiff::Modified(_) => Icons::SCM_DIFF_MODIFIED,
+                        FileDiff::Added(_) => Icons::SCM_DIFF_ADDED,
+                        FileDiff::Deleted(_) => Icons::SCM_DIFF_REMOVED,
+                        FileDiff::Renamed(_, _) => Icons::SCM_DIFF_RENAMED,
                     };
                     config.get().ui_svg(svg)
                 })
