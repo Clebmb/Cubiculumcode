@@ -10,7 +10,7 @@
 //! shape. Zone ids are session identities: the saved record carries the tree's shape and
 //! ratios, and the tab-to-zone record arrives with the renderer that reads it.
 
-use floem::kurbo::Rect;
+use floem::kurbo::{Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -289,6 +289,59 @@ pub fn clamp_ratio(ratio: f64) -> f64 {
     } else {
         0.5
     }
+}
+
+/// The share of a zone's width that splits it instead of joining it, on each side.
+pub const EDGE_BAND: f64 = 0.3;
+
+/// What a tab dropped at a point inside a zone does there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneDrop {
+    /// The dragged tab joins this zone's tabs.
+    Join(ZoneId),
+    /// A new zone opens beside this one and takes the dragged tab.
+    Split { zone: ZoneId, side: SplitSide },
+}
+
+/// Resolve a drop at `point` inside the rectangle `zone` occupies.
+///
+/// The middle of the rectangle joins the zone; each outer band splits it. That is the whole
+/// rule behind the spots a tab can be dragged to: with the default two rows, dropping on
+/// the right band of the top row puts a group beside it, dropping on the middle of the
+/// bottom row moves the tab down there, and dropping on the left band of either opens a
+/// group on that side. A caller that passes a full-height column's rectangle gets the
+/// same two splits on that column, and a caller that passes the whole terminal area gets
+/// the splits of the area itself.
+///
+/// Pure and rectangle-driven on purpose: which spot a drop means depends only on the shape
+/// the tree already cut, never on how many zones there are.
+pub fn zone_drop(rect: Rect, zone: ZoneId, point: Point) -> ZoneDrop {
+    let band = rect.width() * EDGE_BAND;
+    if point.x < rect.x0 + band {
+        ZoneDrop::Split {
+            zone,
+            side: SplitSide::Before,
+        }
+    } else if point.x > rect.x1 - band {
+        ZoneDrop::Split {
+            zone,
+            side: SplitSide::After,
+        }
+    } else {
+        ZoneDrop::Join(zone)
+    }
+}
+
+/// The zone under `point`: the first leaf whose rectangle holds it.
+///
+/// `leaves` and `rects` are in the same order, which is what [`zone_rects`] returns and
+/// what [`ZoneLayout::leaves`] lists, so the two can be zipped without a lookup.
+pub fn zone_at(leaves: &[ZoneId], rects: &[Rect], point: Point) -> Option<ZoneId> {
+    leaves
+        .iter()
+        .zip(rects)
+        .find(|(_, rect)| rect.contains(point))
+        .map(|(zone, _)| *zone)
 }
 
 fn contains_zone(node: &ZoneNode, zone: ZoneId) -> bool {
@@ -605,5 +658,67 @@ mod row_tests {
         assert_eq!(single.row_of(ZoneId::next()), None);
         single.split(ZoneId::next(), SplitAxis::Rows, SplitSide::Before);
         assert!(single.is_empty() || single.row_of(leaves[0]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use super::*;
+
+    fn area() -> Rect {
+        Rect::from_origin_size((0.0, 0.0), (1000.0, 400.0))
+    }
+
+    #[test]
+    fn the_middle_of_a_zone_joins_it_and_its_edges_split_it() {
+        let zone = ZoneId::next();
+        let rect = area();
+        assert_eq!(
+            zone_drop(rect, zone, Point::new(500.0, 200.0)),
+            ZoneDrop::Join(zone)
+        );
+        assert_eq!(
+            zone_drop(rect, zone, Point::new(100.0, 200.0)),
+            ZoneDrop::Split {
+                zone,
+                side: SplitSide::Before
+            },
+            "the left band opens a group on the left"
+        );
+        assert_eq!(
+            zone_drop(rect, zone, Point::new(900.0, 20.0)),
+            ZoneDrop::Split {
+                zone,
+                side: SplitSide::After
+            },
+            "the right band opens one on the right, wherever in the height it lands"
+        );
+    }
+
+    #[test]
+    fn the_same_rule_answers_for_both_rows() {
+        // The two rows the default tree cuts, one above the other.
+        let layout = ZoneLayout::default_rows();
+        let leaves = layout.leaves();
+        let rects = zone_rects(
+            &layout,
+            Rect::from_origin_size((0.0, 0.0), (800.0, 200.0)),
+            Rect::from_origin_size((0.0, 200.0), (800.0, 200.0)),
+        );
+        let top = zone_at(&leaves, &rects, Point::new(400.0, 100.0));
+        let bottom = zone_at(&leaves, &rects, Point::new(400.0, 300.0));
+        assert_eq!(top, Some(leaves[0]));
+        assert_eq!(bottom, Some(leaves[1]));
+        assert_eq!(
+            zone_drop(rects[0], leaves[0], Point::new(400.0, 100.0)),
+            ZoneDrop::Join(leaves[0]),
+            "the middle of the top row takes the tab there"
+        );
+        assert_eq!(
+            zone_drop(rects[1], leaves[1], Point::new(400.0, 300.0)),
+            ZoneDrop::Join(leaves[1]),
+            "and the middle of the bottom row takes it there"
+        );
+        assert_eq!(zone_at(&leaves, &rects, Point::new(2000.0, 100.0)), None);
     }
 }
