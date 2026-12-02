@@ -1,15 +1,16 @@
 # Per-dock terminal groups
 
-Status: steps 1–4 are in behind `[terminal] docked-groups` (default off, not yet verified in
-a running window): a tab drags as its own `SurfaceId`, the drop re-docks that one tab, and
-three docks can hold a group — the terminal panel's own dock, the stage, and the right dock,
-which reserves a slice above its panels.
+Status: steps 1–5 are in behind `[terminal] docked-groups` (default **on** since 2026-12-02,
+partly verified: a workspace opens with a tab in the stage and one in the bottom dock; the
+drag and right-dock paths are not yet observed in a running window): a tab drags as its own
+`SurfaceId`, the drop re-docks that one tab, and three docks can hold a group — the terminal
+panel's own dock, the stage, and the right dock, which reserves a slice above its panels.
 
 No other dock reserves a group; a tab recorded there (or in the right dock while it is
 collapsed) is drawn by the panel's group instead of disappearing.
 Written 2026-11-02, step 1 landed 2026-11-16, step 2 first pass 2026-11-16, step 2
 mount-once 2026-11-17, step 3 per-tab drag 2026-11-17, step 4 dock-typed placement
-2026-11-17.
+2026-11-17, grouped layout on by default and the stage tab seeded 2026-12-02.
 
 ## Problem
 
