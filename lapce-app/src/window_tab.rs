@@ -1241,6 +1241,7 @@ impl WindowTabData {
                     terminal_in_stage: cx.create_rw_signal(false),
                     terminal_stage_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
+                    terminal_zones: cx.create_rw_signal(i.panel.terminal_zones.clone()),
                     terminal_right_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
                     terminal_bar_height: cx.create_rw_signal(0.0),

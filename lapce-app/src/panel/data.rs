@@ -136,6 +136,10 @@ pub struct PanelInfo {
     /// which restore it to its dock.
     #[serde(default)]
     pub terminal_in_stage: bool,
+    /// The terminal area's zone tree. Absent in older records, which restore the two rows
+    /// the terminal has always had: the stage's row above the bottom row.
+    #[serde(default = "crate::terminal::zones::ZoneLayout::default_rows")]
+    pub terminal_zones: crate::terminal::zones::ZoneLayout,
 }
 
 #[derive(Clone)]
@@ -157,6 +161,8 @@ pub struct PanelData {
     /// Whether the terminal sits in the stage (below the editor) instead of its dock.
     pub terminal_in_stage: RwSignal<bool>,
     pub terminal_stage_slot: RwSignal<floem::kurbo::Rect>,
+    /// The terminal area's zone tree, saved with the rest of the layout.
+    pub terminal_zones: RwSignal<crate::terminal::zones::ZoneLayout>,
     /// Space reserved in the right dock for a terminal group of its own, above the dock's
     /// panels. Empty unless that column holds a placeholder (`[terminal] docked-groups`,
     /// `docs/terminal-groups.md` step 4).
@@ -204,6 +210,8 @@ impl PanelData {
             files_open_right: cx.create_rw_signal(false),
             terminal_in_stage: cx.create_rw_signal(false),
             terminal_stage_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
+            terminal_zones: cx
+                .create_rw_signal(crate::terminal::zones::ZoneLayout::default_rows()),
             terminal_right_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
             terminal_bar_height: cx.create_rw_signal(0.0),
             terminal_stage_bar_height: cx.create_rw_signal(0.0),
@@ -227,6 +235,7 @@ impl PanelData {
                 .collect(),
             editor_in_right: self.editor_in_right.get_untracked(),
             terminal_in_stage: self.terminal_in_stage.get_untracked(),
+            terminal_zones: self.terminal_zones.get_untracked(),
         }
     }
 
@@ -241,6 +250,9 @@ impl PanelData {
         self.size.set(info.size.clone());
         self.editor_in_right.set(info.editor_in_right);
         self.terminal_in_stage.set(info.terminal_in_stage);
+        let mut zones = info.terminal_zones.clone();
+        zones.normalise();
+        self.terminal_zones.set(zones);
         // Sections are saved with the record, so they have to come back with it; they used
         // to be captured by `panel_info` and dropped here, which lost every collapsed
         // section on a workspace switch or a relaunch.
@@ -258,6 +270,7 @@ impl PanelData {
             sections: im::HashMap::new(),
             editor_in_right: false,
             terminal_in_stage: false,
+            terminal_zones: crate::terminal::zones::ZoneLayout::default_rows(),
         }
     }
 
@@ -849,5 +862,38 @@ mod layout_tests {
             !older.terminal_in_stage,
             "an older record restores the terminal to its dock"
         );
+    }
+
+    #[test]
+    fn terminal_zones_are_saved_and_an_older_record_gets_the_two_rows() {
+        let mut info = PanelData::default_info();
+        let top = info.terminal_zones.leaves()[0];
+        let new_zone = info
+            .terminal_zones
+            .split(
+                top,
+                crate::terminal::zones::SplitAxis::Columns,
+                crate::terminal::zones::SplitSide::After,
+            )
+            .unwrap();
+        assert_eq!(info.terminal_zones.leaves().len(), 3);
+
+        let mut value = serde_json::to_value(&info).unwrap();
+        let parsed: PanelInfo = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(
+            parsed.terminal_zones.leaves().len(),
+            3,
+            "a split survives the record"
+        );
+        assert!(parsed.terminal_zones.contains(new_zone));
+
+        // A record from before zones existed comes back with the stage row and the
+        // bottom row, not an empty terminal area.
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("terminal_zones");
+        let older: PanelInfo = serde_json::from_value(value).unwrap();
+        assert_eq!(older.terminal_zones.leaves().len(), 2);
     }
 }

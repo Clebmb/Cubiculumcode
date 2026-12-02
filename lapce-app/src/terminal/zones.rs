@@ -1,0 +1,369 @@
+//! The terminal area's zones, as a split tree.
+//!
+//! A zone is a tab group with its own tab bar: the stage's row and the bottom row are two
+//! of them, and a drop on the edge of one makes another beside it. The tree is what lets
+//! every "side by side", "full height on the right" and "join the other row" target fall
+//! out of one mechanism instead of six named regions with pairwise rules: a drop either
+//! splits a leaf (in `Columns` or `Rows`, before or after it) or lands in one.
+//!
+//! Ratios are shares of the split's space, kept in the record so a relaunch draws the same
+//! shape. Zone ids are session identities: the saved record carries the tree's shape and
+//! ratios, and the tab-to-zone record arrives with the renderer that reads it.
+
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The smallest share one side of a split may take.
+pub const MIN_RATIO: f64 = 0.1;
+
+/// Stable identity for one zone.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+pub struct ZoneId(u64);
+
+impl ZoneId {
+    pub fn next() -> Self {
+        static NEXT_ZONE_ID: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT_ZONE_ID.fetch_add(1, Ordering::Relaxed))
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// Which way a split divides the space it occupies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitAxis {
+    /// Children side by side, divider vertical: left | right.
+    Columns,
+    /// Children one above the other, divider horizontal: top / bottom.
+    Rows,
+}
+
+/// Which side of a zone a new one lands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitSide {
+    /// Left of, or above, the zone being split.
+    Before,
+    /// Right of, or below, it.
+    After,
+}
+
+/// One node of the terminal area: a zone, or two areas beside each other.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZoneNode {
+    Leaf(ZoneId),
+    Split {
+        axis: SplitAxis,
+        /// Share of the space the first child takes.
+        ratio: f64,
+        first: Box<ZoneNode>,
+        second: Box<ZoneNode>,
+    },
+}
+
+/// The terminal area's zone tree for one workspace.
+///
+/// `root: None` is a window with no terminal area at all, which is what a saved record with
+/// every zone closed keeps. An older record has no field at all and restores
+/// [`ZoneLayout::default_rows`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ZoneLayout {
+    root: Option<ZoneNode>,
+}
+
+impl ZoneLayout {
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    /// The layout a workspace starts with: the stage's terminal row above the bottom row.
+    pub fn default_rows() -> Self {
+        Self {
+            root: Some(ZoneNode::Split {
+                axis: SplitAxis::Rows,
+                ratio: 0.5,
+                first: Box::new(ZoneNode::Leaf(ZoneId::next())),
+                second: Box::new(ZoneNode::Leaf(ZoneId::next())),
+            }),
+        }
+    }
+
+    pub fn root(&self) -> Option<&ZoneNode> {
+        self.root.as_ref()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.root.is_none()
+    }
+
+    /// Every zone, in drawing order: the first child before the second.
+    pub fn leaves(&self) -> Vec<ZoneId> {
+        let mut leaves = Vec::new();
+        if let Some(root) = self.root.as_ref() {
+            collect_leaves(root, &mut leaves);
+        }
+        leaves
+    }
+
+    pub fn contains(&self, zone: ZoneId) -> bool {
+        self.leaves().contains(&zone)
+    }
+
+    /// Split `zone` in two, returning the new zone on the requested side.
+    ///
+    /// The split zone keeps its tabs and the new one starts empty; both take half the
+    /// space. `None` when the layout is empty or the zone is not in it.
+    pub fn split(
+        &mut self,
+        zone: ZoneId,
+        axis: SplitAxis,
+        side: SplitSide,
+    ) -> Option<ZoneId> {
+        let node = self.root.as_mut()?;
+        let new = ZoneId::next();
+        split_node(node, zone, axis, side, new).then_some(new)
+    }
+
+    /// Take a zone out, giving its space back to its sibling.
+    ///
+    /// Removing the last zone empties the layout. An unknown id reports false and changes
+    /// nothing, so a stale drop never reshapes the area.
+    pub fn remove(&mut self, zone: ZoneId) -> bool {
+        let Some(node) = self.root.as_mut() else {
+            return false;
+        };
+        if let ZoneNode::Leaf(id) = node {
+            if *id == zone {
+                self.root = None;
+                return true;
+            }
+            return false;
+        }
+        remove_node(node, zone)
+    }
+
+    /// Clamp every ratio so a hand-edited or older record cannot squeeze a side shut.
+    pub fn normalise(&mut self) {
+        if let Some(root) = self.root.as_mut() {
+            normalise_node(root);
+        }
+    }
+}
+
+/// The share a side takes, kept away from both ends of the range.
+pub fn clamp_ratio(ratio: f64) -> f64 {
+    if ratio.is_finite() {
+        ratio.clamp(MIN_RATIO, 1.0 - MIN_RATIO)
+    } else {
+        0.5
+    }
+}
+
+fn collect_leaves(node: &ZoneNode, leaves: &mut Vec<ZoneId>) {
+    match node {
+        ZoneNode::Leaf(zone) => leaves.push(*zone),
+        ZoneNode::Split {
+            axis: _,
+            ratio: _,
+            first,
+            second,
+        } => {
+            collect_leaves(first, leaves);
+            collect_leaves(second, leaves);
+        }
+    }
+}
+
+/// Replace the leaf `zone` with a split of the same zone and `new`.
+fn split_node(
+    node: &mut ZoneNode,
+    zone: ZoneId,
+    axis: SplitAxis,
+    side: SplitSide,
+    new: ZoneId,
+) -> bool {
+    match node {
+        ZoneNode::Leaf(id) if *id == zone => {
+            let (first, second) = match side {
+                SplitSide::Before => (new, zone),
+                SplitSide::After => (zone, new),
+            };
+            *node = ZoneNode::Split {
+                axis,
+                ratio: 0.5,
+                first: Box::new(ZoneNode::Leaf(first)),
+                second: Box::new(ZoneNode::Leaf(second)),
+            };
+            true
+        }
+        ZoneNode::Leaf(_) => false,
+        ZoneNode::Split {
+            axis: _,
+            ratio: _,
+            first,
+            second,
+        } => {
+            split_node(first.as_mut(), zone, axis, side, new)
+                || split_node(second.as_mut(), zone, axis, side, new)
+        }
+    }
+}
+
+/// Remove a leaf below `node`, collapsing its parent split into the surviving sibling.
+fn remove_node(node: &mut ZoneNode, zone: ZoneId) -> bool {
+    // A direct child that is the zone is replaced by its sibling, so the split goes away
+    // rather than staying around with one empty half.
+    let mut collapsed = None;
+    if let ZoneNode::Split { first, second, .. } = node {
+        if matches!(first.as_ref(), ZoneNode::Leaf(id) if *id == zone) {
+            collapsed = Some(std::mem::replace(second.as_mut(), ZoneNode::Leaf(zone)));
+        } else if matches!(second.as_ref(), ZoneNode::Leaf(id) if *id == zone) {
+            collapsed = Some(std::mem::replace(first.as_mut(), ZoneNode::Leaf(zone)));
+        }
+    }
+    if let Some(sibling) = collapsed {
+        *node = sibling;
+        return true;
+    }
+    match node {
+        ZoneNode::Split { first, second, .. } => {
+            remove_node(first.as_mut(), zone) || remove_node(second.as_mut(), zone)
+        }
+        ZoneNode::Leaf(_) => false,
+    }
+}
+
+fn normalise_node(node: &mut ZoneNode) {
+    if let ZoneNode::Split {
+        ratio,
+        first,
+        second,
+        ..
+    } = node
+    {
+        *ratio = clamp_ratio(*ratio);
+        normalise_node(first.as_mut());
+        normalise_node(second.as_mut());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows() -> ZoneLayout {
+        ZoneLayout::default_rows()
+    }
+
+    fn axis_and_ratio(layout: &ZoneLayout) -> (SplitAxis, f64) {
+        match layout.root() {
+            Some(ZoneNode::Split { axis, ratio, .. }) => (*axis, *ratio),
+            other => panic!("expected a split root, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_new_layout_is_the_two_rows() {
+        let layout = rows();
+        assert_eq!(layout.leaves().len(), 2, "a stage row and a bottom row");
+        assert_eq!(axis_and_ratio(&layout), (SplitAxis::Rows, 0.5));
+        assert!(!layout.is_empty());
+        assert_eq!(ZoneLayout::empty().leaves(), Vec::new());
+    }
+
+    #[test]
+    fn splitting_puts_the_new_zone_on_the_requested_side() {
+        let mut layout = rows();
+        let top = layout.leaves()[0];
+        let bottom = layout.leaves()[1];
+
+        let right = layout
+            .split(top, SplitAxis::Columns, SplitSide::After)
+            .expect("the top zone is in the layout");
+        assert_eq!(layout.leaves(), vec![top, right, bottom]);
+
+        let left = layout
+            .split(top, SplitAxis::Columns, SplitSide::Before)
+            .expect("the top zone is still in the layout");
+        assert_eq!(layout.leaves(), vec![left, top, right, bottom]);
+    }
+
+    #[test]
+    fn removing_a_zone_gives_its_space_to_its_sibling() {
+        let mut layout = rows();
+        let top = layout.leaves()[0];
+        let bottom = layout.leaves()[1];
+        let right = layout.split(top, SplitAxis::Columns, SplitSide::After).unwrap();
+
+        assert!(layout.remove(right));
+        assert_eq!(layout.leaves(), vec![top, bottom]);
+        assert_eq!(
+            axis_and_ratio(&layout),
+            (SplitAxis::Rows, 0.5),
+            "the row split is what is left, not an empty column split"
+        );
+
+        assert!(layout.remove(top));
+        assert_eq!(layout.leaves(), vec![bottom]);
+        assert_eq!(
+            layout.root(),
+            Some(&ZoneNode::Leaf(bottom)),
+            "a lone zone is the root, not a split with one side"
+        );
+    }
+
+    #[test]
+    fn removing_the_last_zone_empties_the_layout() {
+        let mut layout = rows();
+        for zone in layout.leaves() {
+            assert!(layout.remove(zone));
+        }
+        assert!(layout.is_empty());
+        assert_eq!(layout.leaves(), Vec::new());
+        assert!(!layout.remove(ZoneId::next()));
+    }
+
+    #[test]
+    fn a_zone_outside_the_layout_is_refused() {
+        let mut layout = rows();
+        let stranger = ZoneId::next();
+        assert_eq!(layout.split(stranger, SplitAxis::Rows, SplitSide::After), None);
+        assert!(!layout.remove(stranger));
+        assert_eq!(layout.leaves().len(), 2);
+        assert!(!layout.contains(stranger));
+    }
+
+    #[test]
+    fn the_tree_round_trips_and_a_missing_field_is_the_two_rows() {
+        let mut layout = rows();
+        let top = layout.leaves()[0];
+        layout.split(top, SplitAxis::Columns, SplitSide::After);
+
+        let json = serde_json::to_string(&layout).unwrap();
+        let parsed: ZoneLayout = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.leaves(), layout.leaves());
+
+        // `root: null` is a saved empty area, not a missing field.
+        let empty: ZoneLayout = serde_json::from_str(r#"{"root":null}"#).unwrap();
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn normalise_keeps_a_ratio_off_both_ends() {
+        assert_eq!(clamp_ratio(0.5), 0.5);
+        assert_eq!(clamp_ratio(0.0), MIN_RATIO);
+        assert_eq!(clamp_ratio(1.0), 1.0 - MIN_RATIO);
+        assert_eq!(clamp_ratio(f64::NAN), 0.5);
+
+        let mut layout: ZoneLayout =
+            serde_json::from_str(r#"{"root":{"split":{"axis":"rows","ratio":0.0,"first":{"leaf":1},"second":{"leaf":2}}}}"#)
+                .unwrap();
+        layout.normalise();
+        assert_eq!(axis_and_ratio(&layout).1, MIN_RATIO);
+    }
+}
