@@ -1253,6 +1253,7 @@ impl WindowTabData {
                     },
                     terminal_right_slot: cx
                         .create_rw_signal(floem::kurbo::Rect::ZERO),
+                    terminal_zone_bar_heights: cx.create_rw_signal(im::HashMap::new()),
                     terminal_bar_height: cx.create_rw_signal(0.0),
                     terminal_stage_bar_height: cx.create_rw_signal(0.0),
                     terminal_right_bar_height: cx.create_rw_signal(0.0),

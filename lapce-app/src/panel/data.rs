@@ -167,8 +167,13 @@ pub struct PanelData {
     /// panels. Empty unless that column holds a placeholder (`[terminal] docked-groups`,
     /// `docs/terminal-groups.md` step 4).
     pub terminal_right_slot: RwSignal<floem::kurbo::Rect>,
+    /// Measured height of each group's terminal tab bar, by group. The mounted tab content
+    /// starts below its own group's bar, so one bar being measured never moves another
+    /// group's tabs. A group that has not been measured yet reads as zero.
+    pub terminal_zone_bar_heights:
+        RwSignal<im::HashMap<crate::panel::terminal_view::TerminalGroup, f32>>,
     /// Measured height of the dock group's terminal tab bar. The mounted tab content
-    /// starts below it.
+    /// starts below it. Kept for the single-group layout, which draws no zone bars.
     pub terminal_bar_height: RwSignal<f32>,
     /// Same for the stage group's tab bar.
     pub terminal_stage_bar_height: RwSignal<f32>,
@@ -213,6 +218,7 @@ impl PanelData {
             terminal_zones: cx
                 .create_rw_signal(crate::terminal::zones::ZoneLayout::default_rows()),
             terminal_right_slot: cx.create_rw_signal(floem::kurbo::Rect::ZERO),
+            terminal_zone_bar_heights: cx.create_rw_signal(im::HashMap::new()),
             terminal_bar_height: cx.create_rw_signal(0.0),
             terminal_stage_bar_height: cx.create_rw_signal(0.0),
             terminal_right_bar_height: cx.create_rw_signal(0.0),
