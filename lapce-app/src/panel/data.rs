@@ -230,8 +230,8 @@ impl PanelData {
         }
     }
 
-    /// Apply a saved panel layout: order, visibility, fractions and where the editor and
-    /// terminal layers sit.
+    /// Apply a saved panel layout: order, visibility, fractions, which sections are open,
+    /// and where the editor and terminal layers sit.
     ///
     /// Only signals change, so panel views are moved or shown/hidden rather than
     /// rebuilt. That is what keeps a workspace switch from disturbing terminals.
@@ -241,6 +241,12 @@ impl PanelData {
         self.size.set(info.size.clone());
         self.editor_in_right.set(info.editor_in_right);
         self.terminal_in_stage.set(info.terminal_in_stage);
+        // Sections are saved with the record, so they have to come back with it; they used
+        // to be captured by `panel_info` and dropped here, which lost every collapsed
+        // section on a workspace switch or a relaunch.
+        for (section, open) in info.sections.iter() {
+            self.section_open(*section).set(*open);
+        }
     }
 
     /// The layout a fresh window starts with.
@@ -256,11 +262,15 @@ impl PanelData {
     }
 
     /// Restore the default panel layout without rebuilding any view.
+    ///
+    /// This is the whole record, not only order and fractions. A reset used to leave
+    /// `editor_in_right` and `terminal_in_stage` behind, so with the terminal moved under the
+    /// editor a reset put its panel back in the bottom dock while the layer kept following the
+    /// stage: the dock drew an empty placeholder and the terminal stayed below the editor. The
+    /// command's `sync_terminal_dock` then re-recorded that stale dock. Resetting through
+    /// `restore_layout` means a new placement flag cannot be missed here again.
     pub fn reset_layout(&self) {
-        let info = Self::default_info();
-        self.panels.set(info.panels);
-        self.styles.set(info.styles);
-        self.size.set(info.size);
+        self.restore_layout(&Self::default_info());
     }
 
     pub fn is_container_shown(
@@ -792,6 +802,29 @@ mod tests {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    #[test]
+    fn a_layout_reset_puts_the_editor_and_the_terminal_back_in_their_default_docks() {
+        // `reset_layout` applies exactly this record, so anything a reset must undo has to
+        // be absent from it.
+        let default = PanelData::default_info();
+        assert!(
+            !default.editor_in_right,
+            "a reset returns the editor to the stage"
+        );
+        assert!(
+            !default.terminal_in_stage,
+            "a reset returns the terminal to its dock"
+        );
+        // And that dock is the bottom one, so the reset is coherent with the panel order.
+        assert_eq!(
+            default
+                .panels
+                .get(&PanelPosition::BottomLeft)
+                .and_then(|panels| panels.get(0).cloned()),
+            Some(PanelKind::Terminal)
+        );
+    }
 
     #[test]
     fn placement_flags_survive_a_record_and_default_to_the_stage() {
