@@ -2305,6 +2305,8 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
     let config = window_tab_data.common.config;
     let busy = window_tab_data.busy_workspaces;
     let waiting = window_tab_data.waiting_workspaces;
+    // The row a compatible rail drag would be inserted at, and which half of it is hit.
+    let drop_line: RwSignal<Option<((u8, u64), bool)>> = create_rw_signal(None);
 
     let rows = create_memo(move |_| {
         let manager = projects.get();
@@ -2371,11 +2373,36 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                 active,
                 busy,
                 waiting,
+                key,
                 project,
                 workspace,
                 add,
                 ..
             } = row;
+            // Rail reordering. A row drags as a rail payload and only a row of the same kind
+            // in the same group takes it: a project above or below another project, or a
+            // workspace above or below a workspace of its own project. Everything is a Copy
+            // signal, so `accepts` can be shared by the hover and drop handlers.
+            let window_dragging = tab.common.dragging;
+            let projects_signal = tab.projects;
+            let workspaces_signal = tab.workspaces;
+            let row_height = create_rw_signal(0.0);
+            let row_drag = move || {
+                window_dragging.with(|dragging| match dragging {
+                    Some(crate::window_tab::DragContent::Rail(drag)) => Some(*drag),
+                    _ => None,
+                })
+            };
+            let accepts = move || match (workspace, add) {
+                (_, true) => false,
+                (None, false) => row_drag().map_or(false, |drag| {
+                    drag.workspace.is_none() && drag.project != project
+                }),
+                (Some(here), false) => row_drag().map_or(false, |drag| {
+                    drag.project == project
+                        && drag.workspace.map_or(false, |from| from != here)
+                }),
+            };
             let menu_name = name.clone();
             let rename_tab = tab.clone();
             let rename_name = name.clone();
@@ -2476,6 +2503,29 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                         .apply_if(active && !heading, |s| {
                             s.background(config.color(LapceColor::PANEL_BACKGROUND))
                         })
+                        // Insertion line while a rail drag hovers this row.
+                        .apply_if(
+                            drop_line.get().map_or(false, |(line, _)| line == key),
+                            |s| {
+                                if drop_line
+                                    .get_untracked()
+                                    .map_or(false, |(_, after)| after)
+                                {
+                                    s.border_bottom(2.0)
+                                } else {
+                                    s.border_top(2.0)
+                                }
+                            },
+                        )
+                        .apply_if(
+                            drop_line.get().map_or(false, |(line, _)| line == key),
+                            |s| {
+                                s.border_color(
+                                    config
+                                        .color(LapceColor::LAPCE_TAB_ACTIVE_UNDERLINE),
+                                )
+                            },
+                        )
                         .hover(|s| {
                             s.background(
                                 config.color(LapceColor::PANEL_HOVERED_BACKGROUND),
@@ -2542,6 +2592,79 @@ pub(crate) fn projects_panel(window_tab_data: Rc<WindowTabData>) -> impl View {
                     };
                     show_context_menu(menu, None);
                 })
+                .on_event_stop(EventListener::DragStart, move |_| {
+                    if add {
+                        return;
+                    }
+                    window_dragging.set(Some(crate::window_tab::DragContent::Rail(
+                        crate::window_tab::RailDrag {
+                            project,
+                            workspace,
+                        },
+                    )));
+                })
+                .on_event_stop(EventListener::DragEnd, move |_| {
+                    window_dragging.set(None);
+                    drop_line.set(None);
+                })
+                .on_event_stop(EventListener::DragOver, move |event| {
+                    if !accepts() {
+                        return;
+                    }
+                    if let Event::PointerMove(pointer_event) = event {
+                        let after =
+                            pointer_event.pos.y >= row_height.get_untracked() / 2.0;
+                        if drop_line.get_untracked() != Some((key, after)) {
+                            drop_line.set(Some((key, after)));
+                        }
+                    }
+                })
+                .on_event(EventListener::Drop, move |event| {
+                    let Some(crate::window_tab::DragContent::Rail(drag)) =
+                        window_dragging.get_untracked()
+                    else {
+                        return EventPropagation::Continue;
+                    };
+                    if !accepts() {
+                        return EventPropagation::Continue;
+                    }
+                    drop_line.set(None);
+                    window_dragging.set(None);
+                    let Event::PointerUp(pointer_event) = event else {
+                        return EventPropagation::Continue;
+                    };
+                    let after = pointer_event.pos.y >= row_height.get_untracked() / 2.0;
+                    // Applied to a copy and written back only when something moved, so a
+                    // refused drop (another project's workspace, the row itself) is silent.
+                    let mut manager = projects_signal.get_untracked();
+                    let mut set = workspaces_signal.get_untracked();
+                    let moved = match (drag.workspace, workspace) {
+                        (None, None) => manager.move_project(drag.project, project, after),
+                        (Some(from), Some(to)) => {
+                            set.move_workspace(from, to, after)
+                        }
+                        _ => false,
+                    };
+                    if moved {
+                        projects_signal.set(manager);
+                        workspaces_signal.set(set);
+                        EventPropagation::Stop
+                    } else {
+                        EventPropagation::Continue
+                    }
+                })
+                .on_event_stop(EventListener::DragLeave, move |_| {
+                    if drop_line.get_untracked().map_or(false, |(line, _)| line == key) {
+                        drop_line.set(None);
+                    }
+                })
+                .on_resize(move |rect| {
+                    let height = rect.size().height;
+                    if row_height.get_untracked() != height {
+                        row_height.set(height);
+                    }
+                })
+                .draggable()
         },
     )
     .style(move |s| {

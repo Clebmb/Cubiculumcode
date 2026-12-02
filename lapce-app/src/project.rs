@@ -58,6 +58,22 @@ impl Project {
     }
 }
 
+/// The index a dragged item lands at, measured after it is taken out of the list.
+///
+/// `from` and `to` are positions in the list before the move, and `after` means the drop
+/// was past `to`'s midpoint. Removing the item first shifts everything below it up by one,
+/// so a move downwards lands one index earlier than its insertion point suggests. `None`
+/// means the item would not move, which is what a drop on its own place reports so the
+/// caller can leave the list untouched.
+fn reorder_index(from: usize, to: usize, after: bool, len: usize) -> Option<usize> {
+    if len == 0 || from >= len || to >= len {
+        return None;
+    }
+    let insert = if after { to + 1 } else { to };
+    let index = if insert > from { insert - 1 } else { insert };
+    (index != from).then_some(index)
+}
+
 /// All open projects and which one is active.
 ///
 /// Switching the active project changes a pointer and nothing else: every project
@@ -165,6 +181,31 @@ impl ProjectManager {
         } else {
             false
         }
+    }
+
+    /// Move a project in front of or behind another one.
+    ///
+    /// `after` places it past `target`'s midpoint, which is what a drop on a row's lower
+    /// half means. Unknown ids, a drop on the dragged project itself and a drop that would
+    /// change nothing all leave the order alone.
+    pub fn move_project(&mut self, id: ProjectId, target: ProjectId, after: bool) -> bool {
+        if id == target {
+            return false;
+        }
+        let Some(from) = self.projects.iter().position(|project| project.id == id)
+        else {
+            return false;
+        };
+        let Some(to) = self.projects.iter().position(|project| project.id == target)
+        else {
+            return false;
+        };
+        let Some(index) = reorder_index(from, to, after, self.projects.len()) else {
+            return false;
+        };
+        let project = self.projects.remove(from);
+        self.projects.insert(index, project);
+        true
     }
 
     /// The project a path belongs to, choosing the most specific root.
@@ -334,6 +375,45 @@ impl WorkspaceSet {
         };
         self.active = Some(id);
         self.last_active.insert(project, id);
+        true
+    }
+
+    /// Move a workspace in front of or behind another workspace of the same project.
+    ///
+    /// The rail groups rows under their project, so a workspace dragged onto another
+    /// project's workspace has no row of its own to land on: the move is refused and the
+    /// caller lets the drag fall through.
+    pub fn move_workspace(
+        &mut self,
+        id: WorkspaceId,
+        target: WorkspaceId,
+        after: bool,
+    ) -> bool {
+        if id == target {
+            return false;
+        }
+        let Some(from) = self
+            .workspaces
+            .iter()
+            .position(|workspace| workspace.id == id)
+        else {
+            return false;
+        };
+        let Some(to) = self
+            .workspaces
+            .iter()
+            .position(|workspace| workspace.id == target)
+        else {
+            return false;
+        };
+        if self.workspaces[from].project != self.workspaces[to].project {
+            return false;
+        }
+        let Some(index) = reorder_index(from, to, after, self.workspaces.len()) else {
+            return false;
+        };
+        let workspace = self.workspaces.remove(from);
+        self.workspaces.insert(index, workspace);
         true
     }
 
@@ -701,5 +781,66 @@ mod terminal_persistence_tests {
         let workspace = set.get_mut(workspace).unwrap();
         workspace.set_terminal_tabs(vec![TerminalTabSnapshot::default()], 9);
         assert_eq!(workspace.active_terminal_index(), 0);
+    }
+}
+
+#[cfg(test)]
+mod rail_reorder_tests {
+    use super::*;
+
+    #[test]
+    fn reorder_index_accounts_for_the_removed_item() {
+        // Downwards: taking the item out first shifts the landing place up by one.
+        assert_eq!(reorder_index(0, 1, true, 3), Some(1));
+        assert_eq!(reorder_index(0, 2, false, 3), Some(1));
+        // Upwards: the target index does not move.
+        assert_eq!(reorder_index(2, 0, false, 3), Some(0));
+        // A drop on its own place changes nothing, whichever half it hits.
+        assert_eq!(reorder_index(1, 1, false, 3), None);
+        assert_eq!(reorder_index(1, 1, true, 3), None);
+        assert_eq!(reorder_index(0, 0, false, 1), None);
+    }
+
+    #[test]
+    fn projects_move_above_and_below_each_other() {
+        let mut manager = ProjectManager::new();
+        let a = manager.add("/work/a");
+        let b = manager.add("/work/b");
+        let c = manager.add("/work/c");
+
+        // Dropped past b's midpoint, a ends up below b.
+        assert!(manager.move_project(a, b, true));
+        let order: Vec<_> = manager.projects().iter().map(|p| p.id()).collect();
+        assert_eq!(order, vec![b, a, c]);
+
+        // Dropped above b's midpoint, c moves to the top.
+        assert!(manager.move_project(c, b, false));
+        let order: Vec<_> = manager.projects().iter().map(|p| p.id()).collect();
+        assert_eq!(order, vec![c, b, a]);
+
+        // The active project follows its identity, not its row.
+        assert_eq!(manager.active_id(), Some(a));
+        assert!(!manager.move_project(b, b, true));
+    }
+
+    #[test]
+    fn workspaces_reorder_only_within_their_project() {
+        let mut projects = ProjectManager::new();
+        let one = projects.add("/work/one");
+        let two = projects.add("/work/two");
+        let mut set = WorkspaceSet::new();
+        let a = set.open(one, "a");
+        let b = set.open(one, "b");
+        let other = set.open(two, "other");
+
+        assert!(set.move_workspace(b, a, false));
+        let order: Vec<_> = set.workspaces().iter().map(|w| w.id()).collect();
+        assert_eq!(order, vec![b, a, other]);
+
+        // Another project's row has nowhere to take it, and a row cannot land on itself.
+        assert!(!set.move_workspace(other, a, true));
+        assert!(!set.move_workspace(a, a, false));
+        let order: Vec<_> = set.workspaces().iter().map(|w| w.id()).collect();
+        assert_eq!(order, vec![b, a, other]);
     }
 }

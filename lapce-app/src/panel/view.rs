@@ -349,6 +349,7 @@ pub fn panel_container_view(
                                 format!("surface {}", id.raw())
                             }
                             Some(DragContent::EditorTab(_)) => "editor-tab".to_string(),
+                            Some(DragContent::Rail(_)) => "rail-row".to_string(),
                             None => "none".to_string(),
                         },
                     );

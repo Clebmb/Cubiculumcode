@@ -115,6 +115,16 @@ pub enum Focus {
     Panel(PanelKind),
 }
 
+/// A project or workspace row dragged in the left rail, for reordering its group.
+///
+/// `workspace` is `None` for a project heading, so a heading and a workspace row can never
+/// accept each other's drop: the rail draws them in different groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RailDrag {
+    pub project: crate::project::ProjectId,
+    pub workspace: Option<crate::project::WorkspaceId>,
+}
+
 #[derive(Clone)]
 pub enum DragContent {
     Panel(PanelKind),
@@ -122,6 +132,8 @@ pub enum DragContent {
     /// re-docks that tab alone instead of moving its whole panel.
     Surface(SurfaceId),
     EditorTab(EditorTabChild),
+    /// A rail row, which only a row of the same kind in the same group takes.
+    Rail(RailDrag),
 }
 
 impl DragContent {
