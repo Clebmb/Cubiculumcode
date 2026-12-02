@@ -540,6 +540,16 @@ impl DockSet {
         })
     }
 
+    /// Whether any surface is placed in `zone`.
+    pub fn any_in_zone(&self, zone: crate::terminal::zones::ZoneId) -> bool {
+        Dock::ALL.into_iter().any(|dock| {
+            self.strip(dock)
+                .tabs()
+                .iter()
+                .any(|surface| surface.zone() == Some(zone))
+        })
+    }
+
     /// Put a surface in a zone, or clear it (`None`) so its dock projects it again.
     pub fn set_zone(
         &mut self,
@@ -991,5 +1001,29 @@ mod zone_tests {
         );
 
         assert!(!docks.set_zone(SurfaceId::next(), Some(zone)));
+    }
+}
+
+#[cfg(test)]
+mod zone_occupancy_tests {
+    use super::*;
+    use crate::terminal::zones::ZoneId;
+
+    #[test]
+    fn a_zone_knows_whether_any_tab_is_still_in_it() {
+        let mut docks = DockSet::new();
+        let surface = Surface::open(SurfaceKind::Terminal, "term");
+        let id = surface.id();
+        docks.strip_mut(Dock::Bottom).push(surface);
+
+        let zone = ZoneId::next();
+        assert!(!docks.any_in_zone(zone));
+        assert!(docks.set_zone(id, Some(zone)));
+        assert!(docks.any_in_zone(zone));
+        assert!(docks.set_zone(id, None));
+        assert!(
+            !docks.any_in_zone(zone),
+            "a zone nothing carries is the one that collapses"
+        );
     }
 }

@@ -910,7 +910,7 @@ impl WindowTabData {
     }
 
     /// Remember the active workspace's visible panel layout.
-    fn capture_active_layout(&self) {
+    pub(crate) fn capture_active_layout(&self) {
         let Some(workspace) = self.workspaces.with_untracked(|set| set.active_id())
         else {
             return;
@@ -4368,16 +4368,43 @@ impl WindowTabData {
             );
             return false;
         }
+        let mut source_zone = None;
         let mut moved = false;
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {
-                moved = workspace.docks_mut().move_surface(id, dock);
+                let docks = workspace.docks_mut();
+                source_zone = docks.zone_of(id);
+                moved = docks.move_surface(id, dock);
             }
         });
         if moved {
+            if let Some(zone) = source_zone {
+                self.prune_zone(zone);
+            }
             self.capture_active_layout();
         }
         moved
+    }
+
+    /// Drop a zone no tab carries any more, so a group dragged empty stops taking space.
+    ///
+    /// Only a zone a tab was placed in explicitly can be emptied this way: the two default
+    /// rows carry no zone record, so a row that happens to hold no tabs keeps its band.
+    fn prune_zone(&self, zone: crate::terminal::zones::ZoneId) {
+        let workspaces = self.workspaces.get_untracked();
+        let occupied = workspaces
+            .active_id()
+            .and_then(|id| workspaces.get(id))
+            .map(|workspace| workspace.docks().any_in_zone(zone))
+            .unwrap_or(false);
+        if occupied {
+            return;
+        }
+        let mut layout = self.panel.terminal_zones.get_untracked();
+        if layout.remove(zone) {
+            self.panel.terminal_zones.set(layout);
+            tracing::debug!("terminal-zone: collapsed empty zone={:?}", zone.raw());
+        }
     }
 
     /// Open a zone beside `zone` and put `id` in it: the drop on a bar's outer band.

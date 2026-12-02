@@ -493,7 +493,11 @@ fn terminal_panel_data_view(
             divider_drag,
             window_tab_data.common.config,
         ),
-        terminal_divider_drag(window_tab_data.panel.clone(), divider_drag),
+        terminal_divider_drag(
+            window_tab_data.clone(),
+            window_tab_data.panel.clone(),
+            divider_drag,
+        ),
         // The full-height column targets: a strip on each edge of the area.
         stack((
             area_strip(window_tab_data.clone(), true),
@@ -669,6 +673,7 @@ fn terminal_dividers(
 /// A full-area layer while a boundary is being dragged is what lets the pointer leave the
 /// few pixels of the grab bar and keep moving the split.
 fn terminal_divider_drag(
+    window_tab_data: Rc<WindowTabData>,
     panel: PanelData,
     divider_drag: RwSignal<Option<DividerDrag>>,
 ) -> impl View {
@@ -701,6 +706,9 @@ fn terminal_divider_drag(
         .on_event(EventListener::PointerUp, move |_| {
             if divider_drag.get_untracked().is_some() {
                 divider_drag.set(None);
+                // The share lives in the layout signal, so the record is written when the
+                // drag ends rather than on every pixel of it.
+                window_tab_data.capture_active_layout();
             }
             EventPropagation::Continue
         })
