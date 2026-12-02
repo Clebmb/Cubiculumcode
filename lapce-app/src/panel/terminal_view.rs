@@ -23,7 +23,7 @@ use super::kind::PanelKind;
 use crate::{
     app::clickable_icon,
     command::InternalCommand,
-    config::{color::LapceColor, icon::Icons},
+    config::{LapceConfig, color::LapceColor, icon::Icons},
     debug::RunDebugMode,
     id::TerminalTabId,
     listener::Listener,
@@ -442,6 +442,7 @@ fn terminal_panel_data_view(
     workspace: Option<WorkspaceId>,
 ) -> impl View {
     let focus = window_tab_data.common.focus;
+    let divider_drag = create_rw_signal(None::<DividerDrag>);
     // One bar per zone the tree draws, plus the right dock's own group, and one tab stack:
     // a tab that changes zones is the same view at a different rectangle, so the crossing
     // cannot drop its PTY. The bars come from the tree, so a split adds one and a collapse
@@ -486,6 +487,13 @@ fn terminal_panel_data_view(
             },
         ),
         terminal_tab_views(window_tab_data.clone(), terminal, workspace),
+        // The boundaries a drop created, and the layer that follows a drag of one.
+        terminal_dividers(
+            window_tab_data.panel.clone(),
+            divider_drag,
+            window_tab_data.common.config,
+        ),
+        terminal_divider_drag(window_tab_data.panel.clone(), divider_drag),
         // The full-height column targets: a strip on each edge of the area.
         stack((
             area_strip(window_tab_data.clone(), true),
@@ -601,6 +609,108 @@ fn terminal_group_bar(
 
 /// How wide the strip on each edge of the terminal area is.
 const AREA_EDGE_WIDTH: f32 = 18.0;
+
+/// A boundary being dragged: which split it is, and the space it divides.
+#[derive(Clone, Debug, PartialEq)]
+struct DividerDrag {
+    path: Vec<bool>,
+    extent: Rect,
+    axis: crate::terminal::zones::SplitAxis,
+}
+
+/// The tree's own boundaries, each a grab bar over the line it draws.
+///
+/// The default rows are not here: their boundary is the bottom dock's divider, which the
+/// dock already owns. These are the splits a drop made.
+fn terminal_dividers(
+    panel: PanelData,
+    divider_drag: RwSignal<Option<DividerDrag>>,
+    config: floem::reactive::ReadSignal<std::sync::Arc<LapceConfig>>,
+) -> impl View {
+    let origin = panel.workbench_origin;
+    let zones = panel.terminal_zones;
+    dyn_stack(
+        move || {
+            zones.get().dividers(
+                panel.terminal_stage_slot.get(),
+                panel.terminal_slot.get(),
+            )
+        },
+        |divider| divider.path.clone(),
+        move |divider| {
+            let drag = divider_drag;
+            let start = divider.clone();
+            container(empty())
+                .on_event(EventListener::PointerDown, move |_| {
+                    drag.set(Some(DividerDrag {
+                        path: start.path.clone(),
+                        extent: start.extent,
+                        axis: start.axis,
+                    }));
+                    EventPropagation::Stop
+                })
+                .style(move |s| {
+                    let origin = origin.get();
+                    let rect = divider.rect;
+                    s.absolute()
+                        .inset_left((rect.x0 - origin.x) as f32)
+                        .inset_top((rect.y0 - origin.y) as f32)
+                        .width(rect.width() as f32)
+                        .height(rect.height() as f32)
+                        .background(config.get().color(LapceColor::LAPCE_BORDER))
+                        .pointer_events_auto()
+                })
+        },
+    )
+}
+
+/// Follows a divider drag across the whole area, and ends it.
+///
+/// A full-area layer while a boundary is being dragged is what lets the pointer leave the
+/// few pixels of the grab bar and keep moving the split.
+fn terminal_divider_drag(
+    panel: PanelData,
+    divider_drag: RwSignal<Option<DividerDrag>>,
+) -> impl View {
+    let origin = panel.workbench_origin;
+    let zones = panel.terminal_zones;
+    container(empty())
+        .on_event(EventListener::PointerMove, move |event| {
+            let Some(drag) = divider_drag.get() else {
+                return EventPropagation::Continue;
+            };
+            let Event::PointerMove(pointer) = event else {
+                return EventPropagation::Continue;
+            };
+            let origin = origin.get_untracked();
+            let ratio = match drag.axis {
+                crate::terminal::zones::SplitAxis::Columns => {
+                    let x = origin.x + pointer.pos.x;
+                    (x - drag.extent.x0) / drag.extent.width().max(1.0)
+                }
+                crate::terminal::zones::SplitAxis::Rows => {
+                    let y = origin.y + pointer.pos.y;
+                    (y - drag.extent.y0) / drag.extent.height().max(1.0)
+                }
+            };
+            zones.update(|layout| {
+                layout.set_ratio(&drag.path, ratio);
+            });
+            EventPropagation::Stop
+        })
+        .on_event(EventListener::PointerUp, move |_| {
+            if divider_drag.get_untracked().is_some() {
+                divider_drag.set(None);
+            }
+            EventPropagation::Continue
+        })
+        .style(move |s| {
+            s.absolute()
+                .size_pct(100.0, 100.0)
+                .pointer_events_auto()
+                .apply_if(divider_drag.get().is_none(), |s| s.hide())
+        })
+}
 
 /// One edge of the terminal area, a full-height column target while a tab is dragged.
 ///

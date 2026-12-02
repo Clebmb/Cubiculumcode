@@ -127,6 +127,50 @@ impl ZoneLayout {
         self.leaves().contains(&zone)
     }
 
+    /// Every boundary in the tree that a drag can move, in drawing order.
+    ///
+    /// The default rows are not in the list: their boundary is where the stage band meets
+    /// the bottom dock, and the dock's own divider is what moves it. Everything the tree
+    /// cut for itself — a column inside a row, a column beside the area — is here, with the
+    /// path a drag writes back through [`ZoneLayout::set_ratio`].
+    pub fn dividers(&self, stage: Rect, dock: Rect) -> Vec<ZoneDivider> {
+        let mut dividers = Vec::new();
+        let Some(root) = self.root.as_ref() else {
+            return dividers;
+        };
+        match root {
+            ZoneNode::Split {
+                axis: SplitAxis::Rows,
+                first,
+                second,
+                ..
+            } => {
+                collect_dividers(first, stage, vec![false], &mut dividers);
+                collect_dividers(second, dock, vec![true], &mut dividers);
+            }
+            node => collect_dividers(node, covered_area(stage, dock), Vec::new(), &mut dividers),
+        }
+        dividers
+    }
+
+    /// Move the split at `path` to `ratio`, clamped to what a split may take.
+    ///
+    /// `path` is what [`ZoneLayout::dividers`] hands out: `false` steps into a first child
+    /// and `true` into a second, so a drag writes back to the boundary it started on even
+    /// after the tree changed elsewhere.
+    pub fn set_ratio(&mut self, path: &[bool], ratio: f64) -> bool {
+        let Some(root) = self.root.as_mut() else {
+            return false;
+        };
+        match node_at_mut(root, path) {
+            Some(ZoneNode::Split { ratio: current, .. }) => {
+                *current = clamp_ratio(ratio);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Open a full-height column on one side of the whole area, by splitting the root.
     ///
     /// The one split that is not beside a leaf: a column runs the height of the area, so
@@ -378,6 +422,84 @@ pub fn zone_at(leaves: &[ZoneId], rects: &[Rect], point: Point) -> Option<ZoneId
         .zip(rects)
         .find(|(_, rect)| rect.contains(point))
         .map(|(zone, _)| *zone)
+}
+
+/// One boundary between two zones: the line, the space it divides, and the share.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ZoneDivider {
+    /// Where the split sits in the tree: `false` for a first child, `true` for a second.
+    pub path: Vec<bool>,
+    /// The line itself, `DIVIDER_THICKNESS` across the boundary.
+    pub rect: Rect,
+    /// The space the two children share, which a drag position maps onto.
+    pub extent: Rect,
+    pub axis: SplitAxis,
+    /// The share of `extent` the first child takes.
+    pub ratio: f64,
+}
+
+/// How thick a draggable boundary is drawn, and how wide its grab area is.
+pub const DIVIDER_THICKNESS: f64 = 4.0;
+
+fn node_at_mut<'a>(node: &'a mut ZoneNode, path: &[bool]) -> Option<&'a mut ZoneNode> {
+    match path.split_first() {
+        None => Some(node),
+        Some((second, rest)) => {
+            let ZoneNode::Split {
+                first,
+                second: node_second,
+                ..
+            } = node
+            else {
+                return None;
+            };
+            if *second {
+                node_at_mut(node_second, rest)
+            } else {
+                node_at_mut(first, rest)
+            }
+        }
+    }
+}
+
+fn collect_dividers(node: &ZoneNode, rect: Rect, path: Vec<bool>, out: &mut Vec<ZoneDivider>) {
+    let ZoneNode::Split {
+        axis,
+        ratio,
+        first,
+        second,
+    } = node
+    else {
+        return;
+    };
+    let (first_rect, second_rect) = split_rect(rect, *axis, *ratio);
+    out.push(ZoneDivider {
+        path: path.clone(),
+        rect: divider_rect(rect, *axis, *ratio),
+        extent: rect,
+        axis: *axis,
+        ratio: *ratio,
+    });
+    let mut first_path = path.clone();
+    first_path.push(false);
+    let mut second_path = path;
+    second_path.push(true);
+    collect_dividers(first, first_rect, first_path, out);
+    collect_dividers(second, second_rect, second_path, out);
+}
+
+fn divider_rect(extent: Rect, axis: SplitAxis, ratio: f64) -> Rect {
+    let half = DIVIDER_THICKNESS / 2.0;
+    match axis {
+        SplitAxis::Columns => {
+            let x = extent.x0 + extent.width() * clamp_ratio(ratio);
+            Rect::new(x - half, extent.y0, x + half, extent.y1)
+        }
+        SplitAxis::Rows => {
+            let y = extent.y0 + extent.height() * clamp_ratio(ratio);
+            Rect::new(extent.x0, y - half, extent.x1, y + half)
+        }
+    }
 }
 
 fn contains_zone(node: &ZoneNode, zone: ZoneId) -> bool {
@@ -794,5 +916,67 @@ mod area_tests {
         let mut layout = ZoneLayout::default_rows();
         let column = layout.split_area(SplitSide::Before).unwrap();
         assert_eq!(layout.leaves().first(), Some(&column));
+    }
+}
+
+#[cfg(test)]
+mod divider_tests {
+    use super::*;
+
+    fn bands() -> (Rect, Rect) {
+        (
+            Rect::from_origin_size((0.0, 0.0), (800.0, 200.0)),
+            Rect::from_origin_size((0.0, 200.0), (800.0, 200.0)),
+        )
+    }
+
+    #[test]
+    fn the_default_rows_have_no_boundary_of_their_own() {
+        let (stage, dock) = bands();
+        let layout = ZoneLayout::default_rows();
+        assert!(
+            layout.dividers(stage, dock).is_empty(),
+            "the stage meets the bottom dock along the dock's own divider"
+        );
+    }
+
+    #[test]
+    fn a_split_zone_gets_a_boundary_a_drag_can_move() {
+        let (stage, dock) = bands();
+        let mut layout = ZoneLayout::default_rows();
+        let zone = layout.leaves()[1];
+        let _ = layout.split(zone, SplitAxis::Columns, SplitSide::After);
+
+        let dividers = layout.dividers(stage, dock);
+        assert_eq!(dividers.len(), 1);
+        let divider = &dividers[0];
+        assert_eq!(divider.axis, SplitAxis::Columns);
+        assert_eq!(divider.extent, dock, "the split shares that row's band");
+        let x = divider.rect.x0 + divider.rect.width() / 2.0;
+        assert!((x - 400.0).abs() < 1.0, "the line starts at the half");
+
+        // A drag past the edge stops at the smallest share a side may take.
+        assert!(layout.set_ratio(&divider.path, 2.0));
+        assert_eq!(layout.dividers(stage, dock)[0].ratio, 1.0 - MIN_RATIO);
+        // A path that runs into a leaf, or past the tree, changes nothing.
+        assert!(!layout.set_ratio(&[true, true, true], 0.5));
+    }
+
+    #[test]
+    fn a_column_beside_the_area_gets_its_own_boundary() {
+        let (stage, dock) = bands();
+        let mut layout = ZoneLayout::default_rows();
+        let _ = layout.split_area(SplitSide::Before);
+        let dividers = layout.dividers(stage, dock);
+        let root = dividers
+            .iter()
+            .find(|divider| divider.path.is_empty())
+            .expect("the root split has a boundary");
+        assert_eq!(root.axis, SplitAxis::Columns);
+        assert_eq!(
+            root.extent,
+            stage.union(dock),
+            "a column divides the whole area, not one band"
+        );
     }
 }
