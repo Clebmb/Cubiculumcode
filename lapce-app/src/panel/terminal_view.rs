@@ -510,6 +510,9 @@ fn terminal_group_bar(
     let panel = window_tab_data.panel.clone();
     let origin = panel.workbench_origin;
     let heights = panel.terminal_zone_bar_heights;
+    // Only a drop on the bar's outer band splits its zone; the width is what that band is a
+    // share of.
+    let bar_width = create_rw_signal(0.0_f64);
     let has_tabs = {
         let group_tabs = GroupTabs {
             window_tab_data: window_tab_data.clone(),
@@ -532,11 +535,32 @@ fn terminal_group_bar(
         workspace,
         group,
     ))
-    .on_event(EventListener::Drop, move |_| {
+    .on_event(EventListener::Drop, move |event| {
         let Some(DragContent::Surface(from)) = join_data.common.dragging.get_untracked()
         else {
             return EventPropagation::Continue;
         };
+        // A leaf's bar is split by a drop on its outer band and joined by one in the
+        // middle; the right dock's group is not a leaf, so a drop there always joins.
+        if let TerminalGroup::Zone(zone) = group {
+            let width = bar_width.get_untracked();
+            let x = match event {
+                Event::PointerMove(pointer_event) => pointer_event.pos.x,
+                _ => width / 2.0,
+            };
+            if width > 1.0 {
+                let rect = Rect::from_origin_size((0.0, 0.0), (width, 1.0));
+                if let crate::terminal::zones::ZoneDrop::Split { zone, side } =
+                    crate::terminal::zones::zone_drop(rect, zone, floem::kurbo::Point::new(x, 0.0))
+                {
+                    return if join_data.split_terminal_zone(from, zone, side) {
+                        EventPropagation::Stop
+                    } else {
+                        EventPropagation::Continue
+                    };
+                }
+            }
+        }
         match dock_of_group(&join_panel, group) {
             Some(dock) if join_data.move_terminal_tab_to_dock(from, dock) => {
                 EventPropagation::Stop
@@ -546,6 +570,9 @@ fn terminal_group_bar(
     })
     .on_resize(move |rect| {
         let height = rect.size().height as f32;
+        if bar_width.get_untracked() != rect.size().width {
+            bar_width.set(rect.size().width);
+        }
         heights.update(|heights| {
             if heights.get(&group).copied() != Some(height) {
                 heights.insert(group, height);

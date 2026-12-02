@@ -4380,6 +4380,54 @@ impl WindowTabData {
         moved
     }
 
+    /// Open a zone beside `zone` and put `id` in it: the drop on a bar's outer band.
+    ///
+    /// The split is committed only once the tab is in the new zone's row, so a refused
+    /// move cannot leave an empty zone behind that nothing draws. The move clears the
+    /// tab's recorded zone (`DockSet::move_surface`), which is why the zone is written
+    /// after it rather than before.
+    pub(crate) fn split_terminal_zone(
+        &self,
+        id: SurfaceId,
+        zone: crate::terminal::zones::ZoneId,
+        side: crate::terminal::zones::SplitSide,
+    ) -> bool {
+        let mut layout = self.panel.terminal_zones.get_untracked();
+        let Some(new_zone) = layout.split(
+            zone,
+            crate::terminal::zones::SplitAxis::Columns,
+            side,
+        ) else {
+            tracing::debug!("terminal-drag: split refused zone={:?}", zone.raw());
+            return false;
+        };
+        let Some(row) = layout.row_of(new_zone) else {
+            return false;
+        };
+        let dock = if row == 0 {
+            Dock::Stage
+        } else {
+            Dock::Bottom
+        };
+        self.move_terminal_tab_to_dock(id, dock);
+        let mut placed = false;
+        self.workspaces.update(|workspaces| {
+            if let Some(workspace) = workspaces.active_mut() {
+                let docks = workspace.docks_mut();
+                if docks.dock_of(id) == Some(dock) {
+                    placed = docks.set_zone(id, Some(new_zone));
+                }
+            }
+        });
+        if !placed {
+            tracing::debug!("terminal-drag: split dropped, tab stayed in its dock");
+            return false;
+        }
+        self.panel.terminal_zones.set(layout);
+        self.capture_active_layout();
+        true
+    }
+
     /// Reorder one terminal tab inside its own group.
     ///
     /// A drop on the near or far half of a neighbouring tab is a reorder, not a re-dock: the
