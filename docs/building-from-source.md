@@ -21,7 +21,7 @@ sudo xbps-install -S base-devel clang libxkbcommon-devel vulkan-loader wayland-d
 
 3. Clone this repository (this command will clone to your home directory):
 ```sh
-git clone https://github.com/cubiculumcode/cubiculumcode.git ~/cubiculumcode
+git clone https://github.com/clebmb/Cubiculumcode.git ~/cubiculumcode
 ```
 
 4. `cd` into the repository, and run the build command with the release flag
