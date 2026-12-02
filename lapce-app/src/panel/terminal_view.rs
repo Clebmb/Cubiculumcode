@@ -466,6 +466,18 @@ fn terminal_group_bar(
     })
 }
 
+/// The dock a group's `+` opens a terminal in.
+///
+/// A group that draws another dock's tabs opens its terminal in that dock, so the `+` on
+/// the stage bar puts a tab in the stage row and the right dock's `+` puts one there. The
+/// panel's own group, and `All` with grouping off, keep opening in the panel's dock.
+fn dock_of_group(group: TerminalGroup) -> Option<Dock> {
+    match group {
+        TerminalGroup::Dock(dock) => Some(dock),
+        TerminalGroup::Panel | TerminalGroup::All => None,
+    }
+}
+
 fn terminal_tab_header(
     window_tab_data: Rc<WindowTabData>,
     terminal: TerminalPanelData,
@@ -493,6 +505,8 @@ fn terminal_tab_header(
     let scroll_size = create_rw_signal(Size::ZERO);
     let panel_close = window_tab_data.clone();
     let panel = window_tab_data.panel.clone();
+    // The `+` reads the panel's zone tree, and `panel` itself is moved into the tab views.
+    let new_terminal_panel = panel.clone();
 
     stack((
         scroll(dyn_stack(
@@ -833,10 +847,16 @@ fn terminal_tab_header(
             move || {
                 // Roadmap invariant 3: a dock's `+` opens a terminal in the workspace it
                 // sits in. This used to create a whole new workspace, which swapped the
-                // dock out from under the button.
-                internal_command.send(InternalCommand::NewTerminal {
-                    profile: config.get_untracked().terminal.get_default_profile(),
-                });
+                // dock out from under the button. The dock it names is the one this bar
+                // draws, so the `+` on the stage row opens a terminal in the stage row.
+                let profile = config.get_untracked().terminal.get_default_profile();
+                match dock_of_group(group) {
+                    Some(dock) => internal_command
+                        .send(InternalCommand::NewTerminalInDock { profile, dock }),
+                    None => {
+                        internal_command.send(InternalCommand::NewTerminal { profile })
+                    }
+                }
             },
             || false,
             || false,

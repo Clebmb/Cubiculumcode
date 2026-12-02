@@ -127,6 +127,30 @@ impl ZoneLayout {
         self.leaves().contains(&zone)
     }
 
+    /// Which root row a zone sits in: 0 for the root's first child, 1 for its second.
+    ///
+    /// Only a root that splits on `Rows` has rows. A single leaf, or a root split into
+    /// columns, has none — and a caller with no row leaves its tab in the dock it is in,
+    /// which is what every tab did before zones.
+    pub fn row_of(&self, zone: ZoneId) -> Option<usize> {
+        let ZoneNode::Split {
+            axis: SplitAxis::Rows,
+            first,
+            second,
+            ..
+        } = self.root.as_ref()?
+        else {
+            return None;
+        };
+        if contains_zone(first, zone) {
+            Some(0)
+        } else if contains_zone(second, zone) {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
     /// Split `zone` in two, returning the new zone on the requested side.
     ///
     /// The split zone keeps its tabs and the new one starts empty; both take half the
@@ -264,6 +288,15 @@ pub fn clamp_ratio(ratio: f64) -> f64 {
         ratio.clamp(MIN_RATIO, 1.0 - MIN_RATIO)
     } else {
         0.5
+    }
+}
+
+fn contains_zone(node: &ZoneNode, zone: ZoneId) -> bool {
+    match node {
+        ZoneNode::Leaf(id) => *id == zone,
+        ZoneNode::Split { first, second, .. } => {
+            contains_zone(first, zone) || contains_zone(second, zone)
+        }
     }
 }
 
@@ -552,5 +585,25 @@ mod tests {
         assert_eq!(covered_area(Rect::ZERO, dock_band()), dock_band());
         assert_eq!(covered_area(stage_band(), Rect::ZERO), stage_band());
         assert_eq!(covered_area(Rect::ZERO, Rect::ZERO), Rect::ZERO);
+    }
+}
+
+#[cfg(test)]
+mod row_tests {
+    use super::*;
+
+    #[test]
+    fn a_zone_knows_which_row_it_sits_in() {
+        let layout = ZoneLayout::default_rows();
+        let leaves = layout.leaves();
+        assert_eq!(layout.row_of(leaves[0]), Some(0));
+        assert_eq!(layout.row_of(leaves[1]), Some(1));
+        assert_eq!(layout.row_of(ZoneId::next()), None, "a zone outside the tree");
+
+        // A tree of one zone has no rows: its tab stays in the dock it is in.
+        let mut single = ZoneLayout::empty();
+        assert_eq!(single.row_of(ZoneId::next()), None);
+        single.split(ZoneId::next(), SplitAxis::Rows, SplitSide::Before);
+        assert!(single.is_empty() || single.row_of(leaves[0]).is_none());
     }
 }

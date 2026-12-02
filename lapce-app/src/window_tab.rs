@@ -3221,6 +3221,15 @@ impl WindowTabData {
                 let tab = terminal.new_tab(profile);
                 self.record_terminal_surface(tab.terminal_tab_id);
             }
+            InternalCommand::NewTerminalInDock { profile, dock } => {
+                let terminal = self.active_terminal();
+                let tab = terminal.new_tab(profile);
+                let id = crate::terminal::panel::TerminalTabInfo::surface_id(&tab);
+                self.record_terminal_surface(tab.terminal_tab_id);
+                // The record goes down first: the move reads the strips, and a tab that is
+                // not in one yet has no place to come from.
+                self.move_terminal_tab_to_dock(id, dock);
+            }
             InternalCommand::SplitTerminal { term_id, axis } => {
                 self.active_terminal().split(term_id, axis);
             }

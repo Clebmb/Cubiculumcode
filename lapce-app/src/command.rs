@@ -824,6 +824,12 @@ pub enum InternalCommand {
     NewTerminal {
         profile: Option<TerminalProfile>,
     },
+    /// Open a terminal in a named dock, which is what a group's `+` sends: the button sits
+    /// on one row's bar, so the tab it opens belongs to that row, not to the panel's.
+    NewTerminalInDock {
+        profile: Option<TerminalProfile>,
+        dock: crate::surface::Dock,
+    },
     SplitTerminal {
         term_id: TermId,
         axis: SplitAxis,
