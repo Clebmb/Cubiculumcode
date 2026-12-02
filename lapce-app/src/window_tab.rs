@@ -2585,12 +2585,18 @@ impl WindowTabData {
                 {
                     let release = release.clone();
                     let update_in_progress = self.update_in_progress;
-                    let has_update = crate::update::update_version(
-                        &release,
-                        meta::VERSION,
+                    let has_update = crate::update::tracking_channel(
                         meta::RELEASE,
+                        self.common.config.get_untracked().update.channel,
                     )
-                    .is_some();
+                    .is_some_and(|channel| {
+                        crate::update::update_version(
+                            &release,
+                            meta::VERSION,
+                            channel.release_type(),
+                        )
+                        .is_some()
+                    });
                     if has_update {
                         if let Ok(process_path) = env::current_exe() {
                             update_in_progress.set(true);

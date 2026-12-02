@@ -314,8 +314,19 @@ fn right(
     config: ReadSignal<Arc<LapceConfig>>,
 ) -> impl View {
     let latest_version = create_memo(move |_| {
+        // The channel is configuration, not the way this binary was built.
+        let channel = crate::update::tracking_channel(
+            meta::RELEASE,
+            config.get().update.channel,
+        );
         latest_release.get().as_ref().as_ref().and_then(|release| {
-            crate::update::update_version(release, meta::VERSION, meta::RELEASE)
+            channel.and_then(|channel| {
+                crate::update::update_version(
+                    release,
+                    meta::VERSION,
+                    channel.release_type(),
+                )
+            })
         })
     });
 

@@ -85,6 +85,10 @@ default = {}
 # environment = { "KEY" = "VALUE" }
 # workdir     = "/home/user"
 
+[update]
+# Which release line the updater follows: "stable" or "nightly". A debug build never updates.
+channel = "stable"
+
 [ui]
 scale = +1.0
 font-family = "Inter"

@@ -27,17 +27,35 @@ install a different product over this one.
   - two nightlies differ only by commit, which semver precedence ignores, so any differing nightly
     version counts as an update.
 
+## The channel is configuration
+
+`[update] channel` in `settings.toml` is `"stable"` (the default, and what a settings file written
+before the key existed means) or `"nightly"`. `update::tracking_channel(build, configured)` is the
+only place the two are combined:
+
+- a debug build never updates, whatever the setting says — it has no release to install;
+- otherwise the setting wins, so a stable build can follow nightlies and a nightly build can return
+to stable.
+
+Two things follow the resolved channel: `get_latest_release` asks the feed for the release of that
+channel (the rolling `nightly` tag rather than the latest stable release), and the title bar's
+badge/menu item decides with `update_version(..., channel)` against the live config. The feed is
+read once when the updater thread starts, so a channel changed in a running window takes effect on
+the next launch; the answer to an already fetched release is re-decided immediately.
+
 ## What is still missing
 
-- A release feed that exists: signing, a published release with the assets above, and the channel
-  switched on together with a repository that is not `lapce/lapce`.
-- Channel selection as configuration, rather than "the channel the binary was built as".
-- The install path itself (MSI run, app restart, backup cleanup) has never been exercised; see the
-  Phase 8 items in `STATUS.md`.
+- A release feed that exists: signing and a published release with the assets above.
+  `UPDATE_FEED` (an `owner/repo`) is the switch, and it also fixes the repository the updater
+  reads, which is upstream Lapce today and must not be enabled against this product.
+- The install path itself (MSI run, app restart, backup cleanup) has never been exercised; see
+  the Phase 8 items in `STATUS.md`.
 
 ## Verification
 
 - Unit tests cover the version derivation (including a short commit) and the update decision
   (newer, equal, older, nightly-vs-stable, nightly commit change, debug).
-- No live feed was queried: with `UPDATE_CHANNEL` unset, `get_latest_release` returns an error and
+- The channel resolution is covered too: a configured channel beats the build channel, and a
+  debug build tracks nothing. The feed URL for each channel is unit-tested (nightly tag vs latest).
+- No live feed was queried: with `UPDATE_FEED` unset, `get_latest_release` returns an error and
   the menu reads "No update available". The download, extract and restart paths remain unobserved.

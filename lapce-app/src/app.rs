@@ -4786,11 +4786,21 @@ pub fn launch() {
                 latest_release.set(Arc::new(Some(release)));
             }
         });
+        // Which feed is asked is fixed for this run, while whether its answer counts as an
+        // update is decided live from the config in the title bar. A build that cannot
+        // update itself (a debug build) has nothing to ask for.
+        let channel = crate::update::tracking_channel(
+            meta::RELEASE,
+            app_data.config.get_untracked().update.channel,
+        );
         std::thread::Builder::new()
             .name("CubiculumcodeUpdater".to_owned())
             .spawn(move || {
+                let Some(channel) = channel else {
+                    return;
+                };
                 loop {
-                    if let Ok(release) = crate::update::get_latest_release() {
+                    if let Ok(release) = crate::update::get_latest_release(channel) {
                         if let Err(err) = tx.send(release) {
                             tracing::error!("{:?}", err);
                         }

@@ -27,6 +27,7 @@ use self::{
     svg::SvgStore,
     terminal::TerminalConfig,
     ui::UIConfig,
+    update::UpdateConfig,
 };
 use crate::workspace::{LapceWorkspace, WorkspaceType};
 
@@ -39,6 +40,7 @@ pub mod icon_theme;
 pub mod svg;
 pub mod terminal;
 pub mod ui;
+pub mod update;
 pub mod watcher;
 
 pub const LOGO: &str = include_str!("../../extra/images/logo.svg");
@@ -100,6 +102,10 @@ pub struct LapceConfig {
     pub ui: UIConfig,
     pub editor: EditorConfig,
     pub terminal: TerminalConfig,
+    /// Which release line the updater follows, independent of how this binary was
+    /// built. See `update::tracking_channel`.
+    #[serde(default)]
+    pub update: UpdateConfig,
     #[serde(default)]
     pub color_theme: ColorThemeConfig,
     #[serde(default)]

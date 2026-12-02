@@ -4,6 +4,8 @@ use anyhow::{Result, anyhow};
 use lapce_core::{directory::Directory, meta};
 use serde::Deserialize;
 
+use crate::config::update::UpdateChannel;
+
 #[derive(Clone, Deserialize, Debug)]
 pub struct ReleaseInfo {
     pub tag_name: String,
@@ -19,10 +21,45 @@ pub struct ReleaseAsset {
     pub browser_download_url: String,
 }
 
-/// The update feed is disabled until Cubiculumcode has its own release channel:
-/// the previous implementation queried the upstream Lapce repository and would
-/// have installed a different product over this one.
-const UPDATE_CHANNEL: Option<&str> = None;
+/// The `owner/repo` whose releases the updater reads.
+///
+/// `None` keeps the updater inert: until Cubiculumcode publishes its own signed
+/// releases the only feed it could reach is the upstream Lapce repository, which would
+/// have installed a different product over this one. Turning this on is the step
+/// `docs/update-channel.md` waits for, and it is deliberately separate from the channel
+/// below: which releases are asked for is configuration, not a build flag.
+const UPDATE_FEED: Option<&str> = None;
+
+/// The channel this build updates from, or `None` when it cannot update itself.
+///
+/// `build` is the channel the binary was compiled as; `configured` is what the user chose
+/// in `[update] channel`. A debug build never updates whatever the setting says — it has
+/// no release to install. Otherwise the setting wins, so a stable build can follow the
+/// nightlies and a nightly build can return to stable.
+pub fn tracking_channel(
+    build: meta::ReleaseType,
+    configured: UpdateChannel,
+) -> Option<UpdateChannel> {
+    match build {
+        meta::ReleaseType::Debug => None,
+        _ => Some(configured),
+    }
+}
+
+/// The release endpoint the feed is asked about for a channel.
+///
+/// A nightly release has no version tag of its own, only the rolling `nightly` tag, so the
+/// two channels are not interchangeable URLs.
+fn release_url(feed: &str, channel: UpdateChannel) -> String {
+    match channel {
+        UpdateChannel::Nightly => {
+            format!("https://api.github.com/repos/{feed}/releases/tags/nightly")
+        }
+        UpdateChannel::Stable => {
+            format!("https://api.github.com/repos/{feed}/releases/latest")
+        }
+    }
+}
 
 /// The version a release installs, derived from its tag.
 ///
@@ -82,22 +119,17 @@ pub fn update_version(
     newer.then(|| release.version.clone())
 }
 
-pub fn get_latest_release() -> Result<ReleaseInfo> {
-    let Some(_channel) = UPDATE_CHANNEL else {
-        return Err(anyhow!("no update channel configured"));
+/// Ask the feed for the release this installation tracks.
+///
+/// `channel` comes from [`tracking_channel`], so a stable build configured for nightlies
+/// reads the nightly tag rather than the latest stable release.
+pub fn get_latest_release(channel: UpdateChannel) -> Result<ReleaseInfo> {
+    let Some(feed) = UPDATE_FEED else {
+        return Err(anyhow!("no update feed configured"));
     };
 
-    let url = match meta::RELEASE {
-        meta::ReleaseType::Debug => {
-            return Err(anyhow!("no release for debug"));
-        }
-        meta::ReleaseType::Nightly => {
-            "https://api.github.com/repos/lapce/lapce/releases/tags/nightly"
-        }
-        _ => "https://api.github.com/repos/lapce/lapce/releases/latest",
-    };
-
-    let resp = lapce_proxy::get_url(url, Some("Cubiculumcode"))?;
+    let resp =
+        lapce_proxy::get_url(&release_url(feed, channel), Some("Cubiculumcode"))?;
     if !resp.status().is_success() {
         return Err(anyhow!("get release info failed {}", resp.text()?));
     }
@@ -394,6 +426,39 @@ mod tests {
                 meta::ReleaseType::Nightly
             ),
             None
+        );
+    }
+
+    #[test]
+    fn the_configured_channel_beats_the_build_channel() {
+        assert_eq!(
+            tracking_channel(meta::ReleaseType::Stable, UpdateChannel::Nightly),
+            Some(UpdateChannel::Nightly)
+        );
+        assert_eq!(
+            tracking_channel(meta::ReleaseType::Nightly, UpdateChannel::Stable),
+            Some(UpdateChannel::Stable)
+        );
+        // A debug build has no release to install, whatever it is set to follow.
+        assert_eq!(
+            tracking_channel(meta::ReleaseType::Debug, UpdateChannel::Nightly),
+            None
+        );
+        assert_eq!(
+            tracking_channel(meta::ReleaseType::Debug, UpdateChannel::Stable),
+            None
+        );
+    }
+
+    #[test]
+    fn a_nightly_channel_asks_for_the_nightly_tag() {
+        assert_eq!(
+            release_url("cubiculumcode/cubiculumcode", UpdateChannel::Nightly),
+            "https://api.github.com/repos/cubiculumcode/cubiculumcode/releases/tags/nightly"
+        );
+        assert_eq!(
+            release_url("cubiculumcode/cubiculumcode", UpdateChannel::Stable),
+            "https://api.github.com/repos/cubiculumcode/cubiculumcode/releases/latest"
         );
     }
 

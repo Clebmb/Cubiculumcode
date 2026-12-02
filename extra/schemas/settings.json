@@ -18,6 +18,9 @@
                 "ui": {
                     "$ref": "#/definitions/UI"
                 },
+                "update": {
+                    "$ref": "#/definitions/Update"
+                },
                 "color-theme": {
                     "$ref": "file://./color-theme.json"
                 },
@@ -348,6 +351,21 @@
             },
             "required": [],
             "title": "UI"
+        },
+        "Update": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "channel": {
+                    "type": "string",
+                    "enum": [
+                        "stable",
+                        "nightly"
+                    ]
+                }
+            },
+            "required": [],
+            "title": "Update"
         }
     }
 }
