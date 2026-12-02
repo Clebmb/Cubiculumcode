@@ -3753,7 +3753,19 @@ impl WindowTabData {
             Focus::Rename => Some(keypress.key_down(event, &self.rename)),
             Focus::AboutPopup => Some(keypress.key_down(event, &self.about_data)),
             Focus::Panel(PanelKind::Terminal) => {
-                self.active_terminal().key_down(event, &keypress)
+                let terminal = self.active_terminal();
+                // Diagnosis for keys that never reach a shell: which tab the panel calls
+                // active and whether it has a terminal at all.
+                tracing::debug!(
+                    "terminal-key: tabs={} active={} term={:?}",
+                    terminal.tab_info.with_untracked(|info| info.tabs.len()),
+                    terminal.tab_info.with_untracked(|info| info.active),
+                    terminal
+                        .active_tab(false)
+                        .and_then(|tab| tab.active_terminal(false))
+                        .map(|terminal| terminal.term_id)
+                );
+                terminal.key_down(event, &keypress)
             }
             Focus::Panel(PanelKind::Search) => {
                 Some(keypress.key_down(event, &self.global_search))

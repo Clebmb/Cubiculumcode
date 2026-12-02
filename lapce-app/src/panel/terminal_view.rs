@@ -999,11 +999,35 @@ fn terminal_tab_views(
             let placement_terminal = terminal.clone();
             let panel = panel.clone();
             let tab_for_style = tab.clone();
+            let tab_id = tab_for_style.terminal_tab_id;
+            let click_terminal = terminal.clone();
+            let click_focus = window_tab_data.common.focus;
             container(terminal_tab_split(
                 terminal.clone(),
                 tab,
                 tab_index.get_untracked(),
             ))
+            // Clicking a pane selects its tab. Keys follow `tab_info.active`, so with more
+            // than one group a click that only moved focus left the typing going to
+            // whichever tab was active before.
+            .on_event_cont(EventListener::PointerDown, move |_| {
+                let tab_info = click_terminal.tab_info;
+                tab_info.update(|info| {
+                    let active = info.tabs.get(info.active).map(|(_, tab)| tab.terminal_tab_id);
+                    if active != Some(tab_id) {
+                        if let Some(index) = info
+                            .tabs
+                            .iter()
+                            .position(|(_, tab)| tab.terminal_tab_id == tab_id)
+                        {
+                            info.active = index;
+                        }
+                    }
+                });
+                if click_focus.get_untracked() != Focus::Panel(PanelKind::Terminal) {
+                    click_focus.set(Focus::Panel(PanelKind::Terminal));
+                }
+            })
             .style(move |s| {
                 let group = tab_group(&placement_data, workspace, &tab_for_style);
                 let focused = group_active_tab_id(

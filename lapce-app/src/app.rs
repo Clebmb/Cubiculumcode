@@ -2920,6 +2920,7 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
     let editor_layer = {
         let panel = window_tab_data.panel.clone();
         let main_split_tab = window_tab_data.clone();
+        let editor_tabs = window_tab_data.main_split.editor_tabs;
         container(main_split(main_split_tab))
             .on_resize(move |rect| {
                 let width = rect.size().width;
@@ -2934,13 +2935,19 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
                     panel.editor_stage_slot.get()
                 };
                 let origin = panel.workbench_origin.get();
+                // No file open means nothing to float: an empty editor layer would sit over
+                // the stage's terminal and take the clicks meant for it.
+                let no_editor = editor_tabs.with(|tabs| tabs.is_empty());
                 s.absolute()
                     .inset_left((slot.x0 - origin.x) as f32)
                     .inset_top((slot.y0 - origin.y) as f32)
                     .width(slot.width() as f32)
                     .height(slot.height() as f32)
                     .z_index(1)
-                    .apply_if(slot.width() < 1.0 || slot.height() < 1.0, |s| s.hide())
+                    .apply_if(
+                        no_editor || slot.width() < 1.0 || slot.height() < 1.0,
+                        |s| s.hide(),
+                    )
             })
     };
 
