@@ -1462,6 +1462,12 @@ impl WindowTabData {
                 data.panel.panels.track();
                 data.panel.styles.track();
                 data.panel.size.track();
+                // Both placement flags are part of the saved layout. Moving the editor back
+                // to the stage changes nothing else this effect watches, so without these
+                // the move was only persisted by the next unrelated change or the
+                // graceful close: a crash brought the editor back in the right dock.
+                data.panel.editor_in_right.track();
+                data.panel.terminal_in_stage.track();
                 data.main_split.splits.track();
                 data.terminals.with(|panels| {
                     for (_, panel) in panels.iter() {
