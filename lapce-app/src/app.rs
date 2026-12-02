@@ -2760,11 +2760,18 @@ fn workbench(window_tab_data: Rc<WindowTabData>) -> impl View {
         let slot = window_tab_data.panel.editor_stage_slot;
         let stage_panel = window_tab_data.panel.clone();
         let terminal_stage_slot = window_tab_data.panel.terminal_stage_slot;
+        // No file open means nothing floats over the editor placeholder, so it gives its
+        // half of the column to the stage's terminal group instead of leaving it blank.
+        let editor_open = {
+            let editor_tabs = window_tab_data.main_split.editor_tabs;
+            move || !editor_tabs.with(|tabs| tabs.is_empty())
+        };
         stack((
             slot_placeholder(slot).style(move |s| {
                 s.width_pct(100.0)
                     .min_height(0.0)
                     .flex_grow(1.0f32)
+                    .apply_if(!editor_open(), |s| s.height(0.0).flex_grow(0.0))
                     .apply_if(in_right.get(), |s| s.hide())
             }),
             slot_placeholder(terminal_stage_slot).style(move |s| {
