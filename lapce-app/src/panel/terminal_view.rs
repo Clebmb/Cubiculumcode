@@ -520,12 +520,30 @@ fn terminal_group_bar(
         create_memo(move |_| !group_tabs.get().0.is_empty())
     };
 
+    // A tab dropped anywhere on a group's bar that is not one of its tabs joins the group:
+    // the bar names the zone, and the dock that zone's row projects onto takes the tab. A
+    // drop on a tab is handled by the tab (a reorder), which is why this runs on the bar's
+    // background rather than replacing that handler.
+    let join_data = window_tab_data.clone();
+    let join_panel = panel.clone();
     container(terminal_tab_header(
         window_tab_data,
         terminal,
         workspace,
         group,
     ))
+    .on_event(EventListener::Drop, move |_| {
+        let Some(DragContent::Surface(from)) = join_data.common.dragging.get_untracked()
+        else {
+            return EventPropagation::Continue;
+        };
+        match dock_of_group(&join_panel, group) {
+            Some(dock) if join_data.move_terminal_tab_to_dock(from, dock) => {
+                EventPropagation::Stop
+            }
+            _ => EventPropagation::Continue,
+        }
+    })
     .on_resize(move |rect| {
         let height = rect.size().height as f32;
         heights.update(|heights| {
