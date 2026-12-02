@@ -485,7 +485,12 @@ fn terminal_panel_data_view(
                 )
             },
         ),
-        terminal_tab_views(window_tab_data, terminal, workspace),
+        terminal_tab_views(window_tab_data.clone(), terminal, workspace),
+        // The full-height column targets: a strip on each edge of the area.
+        stack((
+            area_strip(window_tab_data.clone(), true),
+            area_strip(window_tab_data, false),
+        )),
     ))
     .on_event_cont(EventListener::PointerDown, move |_| {
         if focus.get_untracked() != Focus::Panel(PanelKind::Terminal) {
@@ -592,6 +597,53 @@ fn terminal_group_bar(
             .pointer_events_auto()
             .apply_if(!shown || slot.width() < 1.0, |s| s.hide())
     })
+}
+
+/// How wide the strip on each edge of the terminal area is.
+const AREA_EDGE_WIDTH: f32 = 18.0;
+
+/// One edge of the terminal area, a full-height column target while a tab is dragged.
+///
+/// The area's own edges are the only place a column request can be read: a bar's edges
+/// split its row, which is what a drop there means. The strip is hidden unless a tab drag
+/// is in flight, so it cannot catch anything else.
+fn area_strip(window_tab_data: Rc<WindowTabData>, left: bool) -> impl View {
+    let drop_data = window_tab_data.clone();
+    container(empty())
+        .on_event(EventListener::Drop, move |_| {
+            let Some(DragContent::Surface(from)) = drop_data.common.dragging.get_untracked()
+            else {
+                return EventPropagation::Continue;
+            };
+            let side = if left {
+                crate::terminal::zones::SplitSide::Before
+            } else {
+                crate::terminal::zones::SplitSide::After
+            };
+            if drop_data.split_terminal_area(from, side) {
+                EventPropagation::Stop
+            } else {
+                EventPropagation::Continue
+            }
+        })
+        .style(move |s| {
+            let dragging = window_tab_data
+                .common
+                .dragging
+                .with(|dragging| matches!(dragging, Some(DragContent::Surface(_))));
+            let s = s
+                .absolute()
+                .inset_top(0.0)
+                .inset_bottom(0.0)
+                .width(AREA_EDGE_WIDTH)
+                .pointer_events_auto()
+                .apply_if(!dragging, |s| s.hide());
+            if left {
+                s.inset_left(0.0)
+            } else {
+                s.inset_right(0.0)
+            }
+        })
 }
 
 /// The dock a group's `+` opens a terminal in.

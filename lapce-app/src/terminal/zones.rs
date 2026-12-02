@@ -127,6 +127,26 @@ impl ZoneLayout {
         self.leaves().contains(&zone)
     }
 
+    /// Open a full-height column on one side of the whole area, by splitting the root.
+    ///
+    /// The one split that is not beside a leaf: a column runs the height of the area, so
+    /// the new zone takes one side of the root and the existing tree takes the other.
+    pub fn split_area(&mut self, side: SplitSide) -> Option<ZoneId> {
+        let root = self.root.take()?;
+        let zone = ZoneId::next();
+        let (first, second) = match side {
+            SplitSide::Before => (ZoneNode::Leaf(zone), root),
+            SplitSide::After => (root, ZoneNode::Leaf(zone)),
+        };
+        self.root = Some(ZoneNode::Split {
+            axis: SplitAxis::Columns,
+            ratio: 0.5,
+            first: Box::new(first),
+            second: Box::new(second),
+        });
+        Some(zone)
+    }
+
     /// Which root row a zone sits in: 0 for the root's first child, 1 for its second.
     ///
     /// Only a root that splits on `Rows` has rows. A single leaf, or a root split into
@@ -329,6 +349,22 @@ pub fn zone_drop(rect: Rect, zone: ZoneId, point: Point) -> ZoneDrop {
         }
     } else {
         ZoneDrop::Join(zone)
+    }
+}
+
+/// The side a drop on the area's own edge opens a full-height column on, if it is in one.
+///
+/// The same band rule as [`zone_drop`], applied to the rectangle the whole terminal area
+/// occupies: a point in an outer band of that rectangle is a column request, and anything
+/// else belongs to whichever zone the point is over.
+pub fn area_edge(rect: Rect, point: Point) -> Option<SplitSide> {
+    let band = rect.width() * EDGE_BAND;
+    if point.x < rect.x0 + band {
+        Some(SplitSide::Before)
+    } else if point.x > rect.x1 - band {
+        Some(SplitSide::After)
+    } else {
+        None
     }
 }
 
@@ -720,5 +756,43 @@ mod drop_tests {
             "and the middle of the bottom row takes it there"
         );
         assert_eq!(zone_at(&leaves, &rects, Point::new(2000.0, 100.0)), None);
+    }
+}
+
+#[cfg(test)]
+mod area_tests {
+    use super::*;
+
+    fn area() -> Rect {
+        Rect::from_origin_size((0.0, 0.0), (1000.0, 700.0))
+    }
+
+    #[test]
+    fn the_areas_own_edges_are_a_column_request() {
+        assert_eq!(
+            area_edge(area(), Point::new(50.0, 300.0)),
+            Some(SplitSide::Before)
+        );
+        assert_eq!(
+            area_edge(area(), Point::new(960.0, 500.0)),
+            Some(SplitSide::After)
+        );
+        assert_eq!(area_edge(area(), Point::new(500.0, 50.0)), None);
+    }
+
+    #[test]
+    fn a_column_cuts_the_whole_tree_and_takes_one_side() {
+        let mut layout = ZoneLayout::default_rows();
+        let rows = layout.leaves();
+        let column = layout.split_area(SplitSide::After).unwrap();
+        let leaves = layout.leaves();
+        assert_eq!(leaves.last(), Some(&column), "the column is the far side");
+        assert_eq!(&leaves[..2], &rows[..], "the rows keep their order");
+        assert_eq!(layout.row_of(column), None, "a column spans both rows");
+        assert_eq!(layout.row_of(rows[0]), None, "the root is a column split now");
+
+        let mut layout = ZoneLayout::default_rows();
+        let column = layout.split_area(SplitSide::Before).unwrap();
+        assert_eq!(layout.leaves().first(), Some(&column));
     }
 }

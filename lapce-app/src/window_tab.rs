@@ -4401,21 +4401,46 @@ impl WindowTabData {
             tracing::debug!("terminal-drag: split refused zone={:?}", zone.raw());
             return false;
         };
-        let Some(row) = layout.row_of(new_zone) else {
+        // A column beside a leaf is in that leaf's row; a column beside the whole area is
+        // not in a row at all, so it takes the first one.
+        let dock = match layout.row_of(new_zone) {
+            Some(0) | None => Dock::Stage,
+            Some(_) => Dock::Bottom,
+        };
+        self.put_in_zone(id, new_zone, layout, dock)
+    }
+
+    /// Open a full-height column on one side of the terminal area and put `id` in it.
+    pub(crate) fn split_terminal_area(
+        &self,
+        id: SurfaceId,
+        side: crate::terminal::zones::SplitSide,
+    ) -> bool {
+        let mut layout = self.panel.terminal_zones.get_untracked();
+        let Some(new_zone) = layout.split_area(side) else {
             return false;
         };
-        let dock = if row == 0 {
-            Dock::Stage
-        } else {
-            Dock::Bottom
-        };
+        self.put_in_zone(id, new_zone, layout, Dock::Stage)
+    }
+
+    /// Commit a layout and park `id` in `zone` of it, in `dock`'s strip.
+    ///
+    /// The tab is moved first and the zone written after (a move clears it), and the layout
+    /// is only stored once both worked, so a refused move cannot leave a zone nothing draws.
+    fn put_in_zone(
+        &self,
+        id: SurfaceId,
+        zone: crate::terminal::zones::ZoneId,
+        layout: crate::terminal::zones::ZoneLayout,
+        dock: Dock,
+    ) -> bool {
         self.move_terminal_tab_to_dock(id, dock);
         let mut placed = false;
         self.workspaces.update(|workspaces| {
             if let Some(workspace) = workspaces.active_mut() {
                 let docks = workspace.docks_mut();
                 if docks.dock_of(id) == Some(dock) {
-                    placed = docks.set_zone(id, Some(new_zone));
+                    placed = docks.set_zone(id, Some(zone));
                 }
             }
         });
